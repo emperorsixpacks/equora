@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
+import { useBaseAccount } from "../lib/use-base-account";
 import { send, sendStellar, type PreparedCall } from "../lib/wallets";
 
 type Direction = "to_stellar" | "to_base";
@@ -27,6 +28,7 @@ const STATUS: Record<string, string> = {
 };
 
 export function Transfers() {
+  const wallet = useBaseAccount();
   const [net, setNet] = useState<Net | null>(null);
   const [user, setUser] = useState<{ base: `0x${string}`; stellar: string } | null | undefined>();
   const [list, setList] = useState<Transfer[]>([]);
@@ -106,9 +108,14 @@ export function Transfers() {
 
   return (
     <main className="mx-auto max-w-3xl px-5 py-8">
-      <header className="flex items-baseline justify-between gap-4">
+      <header className="flex items-center justify-between gap-4">
         <a className="text-xl font-bold" href="/">Equora</a>
-        <a className="text-sm text-action underline" href="/">Loan</a>
+        <div className="flex items-center gap-4">
+          <a className="text-sm text-action underline" href="/">Loan</a>
+          <button className="min-h-11 border border-ink px-4 text-sm font-semibold" onClick={wallet.open}>
+            {wallet.address ? `Base ${wallet.address.slice(0, 6)}…${wallet.address.slice(-4)}` : "Connect Base"}
+          </button>
+        </div>
       </header>
       <h1 className="mt-10 text-3xl font-semibold">Move USDC between Base and Stellar</h1>
       {net && (

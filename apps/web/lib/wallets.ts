@@ -3,17 +3,12 @@ import { rpc, TransactionBuilder } from "@stellar/stellar-sdk";
 import { requestAccess, signMessage, signTransaction } from "@stellar/varial-sdk";
 import { createPublicClient, createWalletClient, custom, getAddress, type Address, type Hex, type EIP1193Provider } from "viem";
 import { base, baseSepolia } from "viem/chains";
+import { appKit } from "./appkit";
 
 function provider(): EIP1193Provider {
-  const p = (window as { ethereum?: EIP1193Provider }).ethereum;
-  if (!p) throw new Error("No Base wallet found. Install a browser wallet and reload.");
+  const p = appKit.getProvider<EIP1193Provider>("eip155");
+  if (!p) throw new Error("Connect your Base wallet first.");
   return p;
-}
-
-export async function connectBase(): Promise<Address> {
-  const [account] = await createWalletClient({ transport: custom(provider()) }).requestAddresses();
-  if (!account) throw new Error("The wallet shared no account.");
-  return getAddress(account);
 }
 
 export async function connectStellar(): Promise<string> {

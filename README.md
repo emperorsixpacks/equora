@@ -70,3 +70,11 @@ pnpm test:e2e   # testnet round trip through a running web app and worker
 - Owners sign their own mints. Setting `RELAYER_EVM_KEY` and `RELAYER_STELLAR_SECRET` lets the worker
   sponsor them on testnet only; this path has not been exercised live.
 - Mainnet burns sit behind the same switch and pilot wallet as loan actions, with the same amount limit.
+
+## Wallets and assistant
+
+- Base wallets connect through [Reown AppKit](https://docs.reown.com) (browser extensions and WalletConnect).
+  Stellar uses the Varial (formerly Freighter) extension. Sign-in supports ordinary wallets, not smart-contract wallets.
+- Web settings go in `apps/web/.env.local`: `NEXT_PUBLIC_REOWN_PROJECT_ID`, `GROQ_API_KEY`.
+- Risk warnings and repayment figures are computed by rules (`packages/risk/src/alerts.ts`).
+  Groq only explains them: it receives figures without wallet addresses, has no tools and cannot prepare or sign anything.

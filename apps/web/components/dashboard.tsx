@@ -1,8 +1,10 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { formatUnits } from "viem";
-import { connectBase, connectStellar, send, signBoth, type PreparedCall } from "../lib/wallets";
+import { useBaseAccount } from "../lib/use-base-account";
+import { connectStellar, send, signBoth, type PreparedCall } from "../lib/wallets";
 import { LtvRule } from "./ltv-rule";
+import { RiskPanel } from "./risk-panel";
 
 type Market = { blockNumber: string; price: string | null; priceError: string | null; stale: boolean; liquidity: string; borrowApy: number; lltv: string; policyLtv: string; loanCap: string; morpho: string; marketId: string };
 type Position = { collateral: string; debt: string; collateralBalance: string; loanBalance: string; value: string | null; ltv: string | null; healthFactor: string | null };
@@ -33,7 +35,7 @@ type Action = keyof typeof ACTIONS;
 export function Dashboard() {
   const [market, setMarket] = useState<Market | null>(null);
   const [marketError, setMarketError] = useState("");
-  const [evm, setEvm] = useState<`0x${string}` | null>(null);
+  const { address: evm, open: openBaseWallet } = useBaseAccount();
   const [stellar, setStellar] = useState<string | null>(null);
   const [stellarUsdc, setStellarUsdc] = useState<string>("");
   const [session, setSession] = useState<Session>(null);
@@ -51,6 +53,7 @@ export function Dashboard() {
     if (evm) await api<Position>(`/api/position?owner=${evm}`).then(setPosition, (e) => note(e.message, undefined, true));
   }, [evm]);
 
+  useEffect(() => { setPosition(null); }, [evm]);
   useEffect(() => { void refresh(); const t = setInterval(refresh, 30_000); return () => clearInterval(t); }, [refresh]);
   useEffect(() => { api<Session>("/api/session").then(setSession, () => {}); }, []);
   useEffect(() => {
@@ -115,7 +118,7 @@ export function Dashboard() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <a className="mr-2 text-sm text-action underline" href="/transfers">Transfers</a>
-          <button className={button} disabled={busy} onClick={run(async () => { setPosition(null); setEvm(await connectBase()); })}>{evm ? `Base ${short(evm)}` : "Connect Base"}</button>
+          <button className={button} disabled={busy} onClick={openBaseWallet}>{evm ? `Base ${short(evm)}` : "Connect Base"}</button>
           <button className={button} disabled={busy} onClick={run(async () => setStellar(await connectStellar()))}>{stellar ? `Stellar ${short(stellar)}` : "Connect Stellar"}</button>
           <button className={`${button} bg-ink text-surface`} disabled={busy || !evm || !stellar || verified} onClick={verify}>{verified ? "Wallets verified" : "Verify ownership"}</button>
         </div>
@@ -139,6 +142,8 @@ export function Dashboard() {
           ) : <p className="text-muted">{marketError ? `Could not read the market: ${marketError}` : "Reading the market from Base…"}</p>}
         </div>
       </section>
+
+      {evm && <RiskPanel owner={evm} verified={verified} version={position ? `${position.debt}:${position.collateral}:${position.loanBalance}` : ""} />}
 
       <div className="mt-10 grid gap-10 md:grid-cols-2">
         <section>
