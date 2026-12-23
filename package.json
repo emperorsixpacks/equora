@@ -1,0 +1,31 @@
+{
+  "name": "equora",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "verify:market": "tsx scripts/verify-market.ts",
+    "verify:cctp": "tsx scripts/verify-cctp.ts",
+    "test:bridge": "tsx scripts/bridge-testnet.ts",
+    "test:fork": "vitest run -c vitest.fork.config.ts",
+    "build:contract": "PATH=\"$PWD/.tools:$PATH\" stellar contract build --manifest-path contracts/spending-vault/Cargo.toml",
+    "test:contract": "cargo test --manifest-path contracts/Cargo.toml",
+    "test:vault": "tsx scripts/vault-testnet.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@morpho-org/blue-sdk": "^8.8.0",
+    "@morpho-org/morpho-ts": "^4.10.0",
+    "@stellar/stellar-sdk": "^17.5.0",
+    "viem": "^2.58.15"
+  }
+}

@@ -1,0 +1,64 @@
+{
+  "observedAt": "2026-12-23T07:39:25.138Z",
+  "network": "stellar-testnet",
+  "vault": "CAQZSW7IKKOGF7J5PQWYHPPVEOT422EL4ZV7ZTOPUUVFYPQZOJPJYKML",
+  "wasmSha256": "088d5d5cb5b4feda091430177ff1c9af943cb257eef48233188710f99e17555e",
+  "owner": "GDDO3UCAX5XUGOAQIZFPG4C3UYIY4WN42J3D6ZYGHUOQ2LBKFMMOCYGT",
+  "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "delegate": "GBMP4P6W7OAFEXOCL67XJIKMXJZGR5BBF4PKAGBWTD6SDBA5VWYHK5PD",
+  "recipient": "GDBDCSLXT3WP33FVW6VQRHSNMWNBU2AFL2ELNUTRWIQ2FEBBXCVEGR4K",
+  "steps": [
+    {
+      "step": "recipient trustline",
+      "tx": "810ee0d4fb76830c3854d9cf5d010aae0cb29e7f83a0bc1bfe8c833ae2d10fc3"
+    },
+    {
+      "step": "buy 5 testnet USDC with XLM",
+      "tx": "daab64c34f6a1b1b2e54c3e20a83ec2f094b08151bf0459f67b5d067c90b7567"
+    },
+    {
+      "step": "upload wasm",
+      "tx": "ab0cf4715399d8d8758e7d00fe8652f0bb7496e7adf9dd7031fc538456aee88f"
+    },
+    {
+      "step": "deploy vault",
+      "tx": "96b2abf92d12ab15f6b6477957004378608217a9369beda0ab49708998197250"
+    },
+    {
+      "step": "deposit 4 USDC",
+      "tx": "dcab6becab2743e13da1838649b2af7fa1cfc609d1ef69c14bd7fc0ea6454465"
+    },
+    {
+      "step": "set policy (1 per payment, 1.5 per hour)",
+      "tx": "49898eab99ae32f207726b56e9012a025c1ae219155cad800a3fea03189fb555"
+    },
+    {
+      "step": "delegate pays 1 USDC",
+      "tx": "593df22b4e9c92acc8c12d80ed8cfacabb7b4565a75940dc16b4517558efaf42"
+    },
+    {
+      "step": "over the per-payment limit",
+      "refusedWith": 7
+    },
+    {
+      "step": "over the hourly limit",
+      "refusedWith": 8
+    },
+    {
+      "step": "recipient not on the list",
+      "refusedWith": 6
+    },
+    {
+      "step": "owner revokes",
+      "tx": "470b882e8ea0a408d7241567d71f23dd987d35f12d5c05c6792432811ab00f99"
+    },
+    {
+      "step": "after revocation",
+      "refusedWith": 3
+    },
+    {
+      "step": "owner withdraws 3 USDC",
+      "tx": "de0d7381b314d920755be198d9cb56031f4e5814e92c9fcf86663149b717eeab"
+    }
+  ]
+}

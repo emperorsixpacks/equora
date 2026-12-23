@@ -1,0 +1,30 @@
+{
+  "observedAt": "2026-12-23T07:24:30.849Z",
+  "chainId": 8453,
+  "block": "74101460",
+  "blockTimestamp": "1798010667",
+  "morpho": "0xBBBBBbbBBb9cC5e90e3b3Af64bdAF62C37EEFFCb",
+  "marketId": "0x4440abd9eff38ebf76b8f64c074682acef8c89e77555075478a7582883206604",
+  "params": {
+    "loanToken": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+    "collateralToken": "0x9c5C365e764829876243d0b289733B9D2b729685",
+    "oracle": "0x98c27f1C7772d66bCF837F0b8A435A31E6e85b6d",
+    "irm": "0x46415998764C29aB2a25CbeA6254146D50D22687",
+    "lltv": "770000000000000000"
+  },
+  "collateral": {
+    "symbol": "deSPXA",
+    "name": "S&P 500 DeFi (Centrifuge)",
+    "decimals": 18,
+    "hook": "0x802700cf7617D6cE44A818612956303F50bEacf2"
+  },
+  "price": "735793294338835698169000000",
+  "borrowApy": 0.05095602634662366,
+  "totals": {
+    "supplyAssets": "25257052066",
+    "borrowAssets": "22202104443",
+    "liquidity": "3054947623"
+  },
+  "pilot": null,
+  "failures": []
+}

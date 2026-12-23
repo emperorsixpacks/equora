@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.next/
+target/
+.env
+.env.*
+!.env.example
+.piskel-mcp/
+contracts/target/
+contracts/**/test_snapshots/
+.tools/
