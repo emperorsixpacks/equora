@@ -7,14 +7,16 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && pnpm --filter @equora/web typecheck",
     "verify:market": "tsx scripts/verify-market.ts",
     "verify:cctp": "tsx scripts/verify-cctp.ts",
     "test:bridge": "tsx scripts/bridge-testnet.ts",
     "test:fork": "vitest run -c vitest.fork.config.ts",
     "build:contract": "PATH=\"$PWD/.tools:$PATH\" stellar contract build --manifest-path contracts/spending-vault/Cargo.toml",
     "test:contract": "cargo test --manifest-path contracts/Cargo.toml",
-    "test:vault": "tsx scripts/vault-testnet.ts"
+    "test:vault": "tsx scripts/vault-testnet.ts",
+    "dev": "pnpm --filter @equora/web dev",
+    "build": "pnpm --filter @equora/web build"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

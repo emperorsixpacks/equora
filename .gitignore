@@ -9,3 +9,5 @@ target/
 contracts/target/
 contracts/**/test_snapshots/
 .tools/
+*.tsbuildinfo
+next-env.d.ts

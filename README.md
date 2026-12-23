@@ -3,7 +3,7 @@
 Borrow USDC against tokenized S&P 500 exposure (deSPXA on Morpho Blue, Base) and use it on Stellar,
 then bridge back, repay and recover the collateral. Equora runs no lending pool and takes no custody.
 
-**Status:** verification, bridge groundwork, Morpho adapter and Soroban spending vault (testnet only). No app yet; no mainnet transaction has been signed.
+**Status:** verification, bridge, Morpho adapter, spending vault (testnet) and a first web app. No mainnet transaction has been signed.
 
 ```sh
 pnpm install
@@ -38,3 +38,16 @@ pnpm test:vault       # deploys to Stellar TESTNET and records evidence/testnet-
 - The delegate pause stays on across policy changes until the owner lifts it.
 - The constructor cannot tell whether a token is really USDC: check `get_token` after deploying.
 - Refused payments in the testnet evidence are network simulations, not submitted transactions.
+
+## Web app
+
+```sh
+pnpm dev     # http://localhost:3000
+pnpm build
+```
+
+Shows the live market, connects a Base and a Stellar wallet, proves ownership of both, and prepares
+supply, borrow, repay and withdraw calls for the wallet to sign. Call preparation is **off** by default
+(see `.env.example`). Sign-in state is held in memory, so run a single server process.
+
+Not built yet: CCTP transfer tracker, vault screen, database and worker.
