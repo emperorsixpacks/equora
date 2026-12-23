@@ -113,7 +113,8 @@ export function Dashboard() {
           <p className="text-xl font-bold">Equora</p>
           <p className="text-sm text-muted">Base mainnet and Stellar public network</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <a className="mr-2 text-sm text-action underline" href="/transfers">Transfers</a>
           <button className={button} disabled={busy} onClick={run(async () => { setPosition(null); setEvm(await connectBase()); })}>{evm ? `Base ${short(evm)}` : "Connect Base"}</button>
           <button className={button} disabled={busy} onClick={run(async () => setStellar(await connectStellar()))}>{stellar ? `Stellar ${short(stellar)}` : "Connect Stellar"}</button>
           <button className={`${button} bg-ink text-surface`} disabled={busy || !evm || !stellar || verified} onClick={verify}>{verified ? "Wallets verified" : "Verify ownership"}</button>

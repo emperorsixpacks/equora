@@ -16,10 +16,15 @@
     "test:contract": "cargo test --manifest-path contracts/Cargo.toml",
     "test:vault": "tsx scripts/vault-testnet.ts",
     "dev": "pnpm --filter @equora/web dev",
-    "build": "pnpm --filter @equora/web build"
+    "build": "pnpm --filter @equora/web build",
+    "test:db": "vitest run -c vitest.db.config.ts",
+    "worker": "tsx apps/worker/src/main.ts",
+    "db:start": "podman start equora-pg || podman run -d --name equora-pg -e POSTGRES_USER=equora -e POSTGRES_PASSWORD=equora -e POSTGRES_DB=equora -p 127.0.0.1:5439:5432 docker.io/library/postgres:18-alpine",
+    "test:e2e": "tsx scripts/e2e-transfers.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
+    "@types/pg": "^8.23.1",
     "tsx": "^4.23.16",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
@@ -28,6 +33,7 @@
     "@morpho-org/blue-sdk": "^8.8.0",
     "@morpho-org/morpho-ts": "^4.10.0",
     "@stellar/stellar-sdk": "^17.5.0",
+    "pg": "^8.23.1",
     "viem": "^2.58.15"
   }
 }

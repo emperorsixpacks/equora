@@ -3,6 +3,12 @@ on: [push, pull_request]
 jobs:
   check:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env: { POSTGRES_USER: equora, POSTGRES_PASSWORD: equora, POSTGRES_DB: equora }
+        ports: ["5439:5432"]
+        options: --health-cmd "pg_isready -U equora" --health-interval 5s --health-retries 10
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -12,6 +18,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm test
+      - run: pnpm test:db
+      - run: pnpm build
   contract:
     runs-on: ubuntu-latest
     steps:

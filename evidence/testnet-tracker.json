@@ -1,0 +1,17 @@
+{
+  "observedAt": "2026-12-23T08:54:59.749Z",
+  "transfers": [
+    {
+      "id": "1e812587-d3c9-41c5-a4a0-e7ecca37b9d6",
+      "direction": "to_base",
+      "burnTx": "33a2e7a5476c0639eadd59a20e7413da05ee18c466b8f58cb2417842a8b60e61",
+      "mintTx": "0x07d723f60e1d2f9ca5fb7a296e92b0fa146c96ab569bfcfe541d7664dd79f888"
+    },
+    {
+      "id": "1743096f-d00b-449f-a580-60c03639d610",
+      "direction": "to_stellar",
+      "burnTx": "0x4b8d1d9efd33f7604dae5ef1e21f4417b24f315117a2ba255fbf8793fa9512a3",
+      "mintTx": "edd3f24c239d2c83d4a15337646b8c8bb3482b36db80e2480c8ef74ae79072c3"
+    }
+  ]
+}

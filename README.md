@@ -50,4 +50,23 @@ Shows the live market, connects a Base and a Stellar wallet, proves ownership of
 supply, borrow, repay and withdraw calls for the wallet to sign. Call preparation is **off** by default
 (see `.env.example`). Sign-in state is held in memory, so run a single server process.
 
-Not built yet: CCTP transfer tracker, vault screen, database and worker.
+Not built yet: vault screen.
+
+## Transfers and worker
+
+`/transfers` moves USDC between your two verified wallets and tracks each step. It defaults to **testnet**.
+
+```sh
+pnpm db:start   # local Postgres in Podman on port 5439
+export DATABASE_URL=postgres://equora:equora@127.0.0.1:5439/equora
+pnpm dev        # web
+pnpm worker     # in a second terminal, with the same DATABASE_URL
+pnpm test:db    # store and worker tests against Postgres
+pnpm test:e2e   # testnet round trip through a running web app and worker
+```
+
+- The worker never creates a burn. Completion is read from the destination's used-nonce record.
+- An attested message must pay the owner's verified wallet, or the transfer is marked `BLOCKED`.
+- Owners sign their own mints. Setting `RELAYER_EVM_KEY` and `RELAYER_STELLAR_SECRET` lets the worker
+  sponsor them on testnet only; this path has not been exercised live.
+- Mainnet burns sit behind the same switch and pilot wallet as loan actions, with the same amount limit.

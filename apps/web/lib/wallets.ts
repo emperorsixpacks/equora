@@ -1,7 +1,8 @@
 "use client";
-import { requestAccess, signMessage } from "@stellar/varial-sdk";
+import { rpc, TransactionBuilder } from "@stellar/stellar-sdk";
+import { requestAccess, signMessage, signTransaction } from "@stellar/varial-sdk";
 import { createPublicClient, createWalletClient, custom, getAddress, type Address, type Hex, type EIP1193Provider } from "viem";
-import { base } from "viem/chains";
+import { base, baseSepolia } from "viem/chains";
 
 function provider(): EIP1193Provider {
   const p = (window as { ethereum?: EIP1193Provider }).ethereum;
@@ -36,9 +37,11 @@ export interface PreparedCall { chainId: number; from: Address; to: Address; dat
 /** Re-checks account, chain and expiry, simulates, then asks the wallet to sign one call. */
 export async function send(call: PreparedCall, onHash: (hash: Hex) => void) {
   const transport = custom(provider());
-  const wallet = createWalletClient({ chain: base, transport });
-  const client = createPublicClient({ chain: base, transport });
-  if ((await wallet.getChainId()) !== call.chainId) await wallet.switchChain({ id: base.id });
+  const chain = [base, baseSepolia].find((c) => c.id === call.chainId);
+  if (!chain) throw new Error("Unexpected chain in the prepared transaction.");
+  const wallet = createWalletClient({ chain, transport });
+  const client = createPublicClient({ chain, transport });
+  if ((await wallet.getChainId()) !== chain.id) await wallet.switchChain({ id: chain.id });
   const [active] = await wallet.getAddresses();
   if (!active || getAddress(active) !== getAddress(call.from)) throw new Error("Switch your wallet back to the verified account.");
   if (Date.now() / 1000 > call.expiresAt) throw new Error("This request expired. Prepare it again.");
@@ -47,4 +50,20 @@ export async function send(call: PreparedCall, onHash: (hash: Hex) => void) {
   onHash(hash);
   const receipt = await client.waitForTransactionReceipt({ hash });
   if (receipt.status !== "success") throw new Error("The transaction reverted. Nothing further was sent.");
+}
+
+/** Signs with the Stellar wallet. `onHash` runs before broadcast so the hash survives a lost response. */
+export async function sendStellar(
+  xdr: string, address: string, net: { passphrase: string; stellarRpcUrl: string }, onHash: (hash: string) => Promise<void>,
+) {
+  const signed = await signTransaction(xdr, { networkPassphrase: net.passphrase, address });
+  if (signed.error || !signed.signedTxXdr) throw new Error(signed.error?.message || "The Stellar wallet did not sign.");
+  const tx = TransactionBuilder.fromXDR(signed.signedTxXdr, net.passphrase);
+  const hash = Array.from(new Uint8Array(tx.hash()), (b) => b.toString(16).padStart(2, "0")).join("");
+  await onHash(hash);
+  const server = new rpc.Server(net.stellarRpcUrl);
+  const sent = await server.sendTransaction(tx);
+  if (sent.status === "ERROR") throw new Error("Stellar rejected the transaction. Nothing moved.");
+  const result = await server.pollTransaction(hash, { attempts: 60 });
+  if (result.status !== "SUCCESS") throw new Error(`Stellar transaction ${result.status.toLowerCase()}.`);
 }
