@@ -118,3 +118,12 @@ export function writeGate(base: Address, env: Record<string, string | undefined>
     return "This wallet is not the pilot wallet.";
   return null;
 }
+
+/** The Solana side of the same gate: the switch, plus the linked wallet must be PILOT_SOLANA_ADDRESS exactly. */
+export function solanaWriteGate(solana: string | undefined, env: Record<string, string | undefined>): string | null {
+  if (env.MAINNET_WRITE_ENABLED !== "true") return "Mainnet transactions are switched off on this deployment.";
+  if (!solana) return "Link a Solana wallet first.";
+  const pilot = env.PILOT_SOLANA_ADDRESS;
+  if (!pilot || !isSolanaAddress(pilot) || pilot !== solana) return "This Solana wallet is not the pilot wallet.";
+  return null;
+}

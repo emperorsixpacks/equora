@@ -100,9 +100,9 @@ export function morphoRoute(routeId: string | null | undefined): MorphoRoute {
 }
 
 /** May this route prepare risk-increasing calls (supply, borrow)? */
-export const canIncreaseRisk = (r: MorphoRoute) => r.state === "ENABLED_WRITE";
+export const canIncreaseRisk = (r: { state: RouteState }) => r.state === "ENABLED_WRITE";
 /** May an owner repay or withdraw here? Always, unless the route was never readable. */
-export const canExit = (r: MorphoRoute) => r.state !== "DISCOVERED";
+export const canExit = (r: { state: RouteState }) => r.state !== "DISCOVERED";
 
 /** The adapter's market input for a route. */
 export const morphoMarketConfig = (r: MorphoRoute) => ({
@@ -142,7 +142,7 @@ const kamino = (symbol: string, exposure: string, mint: string, reserve: string,
   lendingMarket: XSTOCKS_MARKET, usdcReserve: XSTOCKS_USDC_RESERVE, usdcMint: SOLANA_USDC,
   collateral: { symbol, exposure, mint, reserve, decimals: 8 },
   state: "VERIFIED_READ",
-  note: "Solana borrowing is not switched on yet: live figures only.",
+  note: "Supplying and borrowing on Kamino are not switched on in Equora yet. Repay and withdraw stay open.",
   verifiedAtSlot,
 });
 

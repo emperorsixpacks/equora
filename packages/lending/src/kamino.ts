@@ -1,7 +1,7 @@
 /**
  * Kamino K-Lend reads on Solana (plan V2 §3.2, §6). Read only: nothing here builds a transaction.
  * Every figure comes from the official SDK at one loaded slot, and every reserve is checked against
- * the reviewed registry by address, never by symbol. Writes arrive in a separate ticket (V2-05).
+ * the reviewed registry by address, never by symbol. Transactions are built in kamino-tx.ts.
  */
 import { address, type Address, type Rpc, type SolanaRpcApi } from "@solana/kit";
 import { DEFAULT_RECENT_SLOT_DURATION_MS, getCurrentLedgerInstant, KaminoMarket, VanillaObligation, PROGRAM_ID } from "@kamino-finance/klend-sdk";
@@ -56,6 +56,9 @@ export interface KaminoPositionSnapshot {
   loanToValue: string | null;
   liquidationLtv: string | null;
   borrowLimitUsd: string | null;
+  /** Policy inputs: collateral that counts for borrowing, and debt after borrow factors (USD). "0" with no obligation. */
+  collateralUsd: string;
+  debtAdjustedUsd: string;
   /** True when the obligation holds anything outside Equora's registry: new risk must then be refused. */
   hasUnsupported: boolean;
 }
@@ -150,7 +153,7 @@ export function createKaminoReader(options: {
     const ob = await market.getObligationByWallet(address(owner) as Address, new VanillaObligation(PROGRAM_ID));
     const known = new Set([...routes.map((r) => r.collateral.reserve), ...routes.map((r) => r.usdcReserve)]);
     const symbolOf = (reserve: string) => market.getReserveByAddress(address(reserve))?.symbol ?? "unknown";
-    if (!ob) return { owner, obligation: null, slot: BigInt(instant.slot), deposits: [], borrows: [], loanToValue: null, liquidationLtv: null, borrowLimitUsd: null, hasUnsupported: false };
+    if (!ob) return { owner, obligation: null, slot: BigInt(instant.slot), deposits: [], borrows: [], loanToValue: null, liquidationLtv: null, borrowLimitUsd: null, collateralUsd: "0", debtAdjustedUsd: "0", hasUnsupported: false };
     const list = (m: Map<Address, { amount: { floor(): { toFixed(n: number): string } }; marketValueRefreshed: { toString(): string } }>) =>
       [...m].map(([reserve, p]) => ({ reserve, symbol: symbolOf(reserve), amount: raw(p.amount), valueUsd: p.marketValueRefreshed.toString() }));
     const deposits = list(ob.deposits as never);
@@ -159,9 +162,12 @@ export function createKaminoReader(options: {
     return {
       owner, obligation: ob.obligationAddress, slot: BigInt(instant.slot), deposits, borrows,
       loanToValue: s.loanToValue.toString(), liquidationLtv: s.liquidationLtv.toString(), borrowLimitUsd: s.borrowLimit.toString(),
+      collateralUsd: s.userTotalCollateralDeposit.toString(), debtAdjustedUsd: s.userTotalBorrowBorrowFactorAdjusted.toString(),
       hasUnsupported: [...deposits, ...borrows].some((x) => !known.has(x.reserve)),
     };
   }
 
-  return { snapshots, getPosition };
+  /** The loaded market (cached), for the transaction builder. */
+  const market = async () => (await load()).market;
+  return { snapshots, getPosition, market };
 }

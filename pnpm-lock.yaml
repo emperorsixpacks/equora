@@ -81,6 +81,9 @@ importers:
       '@wallet-standard/features':
         specifier: 1.1.1
         version: 1.1.1
+      decimal.js:
+        specifier: ^10.6.0
+        version: 10.6.0
       next:
         specifier: ^16.5.3
         version: 16.5.3(@types/node@26.6.12)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)

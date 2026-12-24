@@ -17,6 +17,9 @@ for (const r of morphoRoutes) adapters.set(r.routeId, createMorphoAdapter({
   otherDebt: async (owner) => (await Promise.all([...adapters].filter(([id]) => id !== r.routeId).map(([, a]) => a.debtOf(owner)))).reduce((x, y) => x + y, 0n),
 }));
 export const adapter = adapters.get(defaultRouteId)!;
+/** The owner's USDC debt on every Morpho route, raw units: one half of the shared pilot cap. */
+export const morphoDebt = async (owner: `0x${string}`) =>
+  (await Promise.all([...adapters.values()].map((a) => a.debtOf(owner)))).reduce((x, y) => x + y, 0n);
 export { pilotPolicy as policy };
 
 export function routeOf(routeId: string | null | undefined): { route: MorphoRoute; adapter: LendingAdapter } {

@@ -6,7 +6,8 @@
 import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { StandardConnect, StandardDisconnect, StandardEvents, type StandardConnectFeature, type StandardDisconnectFeature, type StandardEventsFeature } from "@wallet-standard/features";
-import { SolanaSignMessage, SolanaSignTransaction, type SolanaSignMessageFeature } from "@solana/wallet-standard-features";
+import { SolanaSignAndSendTransaction, SolanaSignMessage, SolanaSignTransaction, type SolanaSignAndSendTransactionFeature, type SolanaSignMessageFeature, type SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
+import { getBase58Decoder } from "@solana/kit";
 
 export const SOLANA_MAINNET = "solana:mainnet";
 const REMEMBER = "equora.solanaWallet";
@@ -84,4 +85,46 @@ export async function signSolanaMessage(name: string, address: string, message: 
   // A wallet may sign a modified message; the server checks against the exact text it issued, so this is only a fast fail.
   if (new TextDecoder().decode(out.signedMessage) !== message) throw new Error("The wallet signed a different message.");
   return out.signature;
+}
+
+const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+const toB64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
+
+/**
+ * Has the wallet sign a transaction Equora prepared, and get it broadcast. The wallet shows the user
+ * what it does first. Prefers the wallet's own send; otherwise signs only and the server relays the exact
+ * prepared bytes. Returns the transaction signature (base58).
+ */
+export async function signAndSendSolana(name: string, address: string, wireBase64: string): Promise<string> {
+  const w = find(name);
+  if (!w) throw new Error(`${name} is not available in this browser.`);
+  const account = w.accounts.find((a) => a.address === address);
+  if (!account) throw new Error("Switch your Solana wallet back to the linked account.");
+  const transaction = fromB64(wireBase64);
+  if (SolanaSignAndSendTransaction in w.features) {
+    const [out] = await (w.features[SolanaSignAndSendTransaction] as SolanaSignAndSendTransactionFeature[typeof SolanaSignAndSendTransaction])
+      .signAndSendTransaction({ account, chain: SOLANA_MAINNET, transaction, options: { preflightCommitment: "confirmed" } });
+    if (!out) throw new Error("The Solana wallet did not sign.");
+    return getBase58Decoder().decode(out.signature);
+  }
+  const [out] = await (w.features[SolanaSignTransaction] as SolanaSignTransactionFeature[typeof SolanaSignTransaction])
+    .signTransaction({ account, chain: SOLANA_MAINNET, transaction });
+  if (!out) throw new Error("The Solana wallet did not sign.");
+  const res = await fetch("/api/solana/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ transaction: toB64(out.signedTransaction) }) });
+  const body = await res.json();
+  if (!res.ok) throw new Error(body.error ?? "Sending failed.");
+  return body.signature as string;
+}
+
+/** Polls until the signature is confirmed or fails, for up to about 90 seconds. */
+export async function waitForSolana(signature: string, onStatus?: (s: string) => void): Promise<"confirmed" | "finalized"> {
+  for (let i = 0; i < 45; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    const res = await fetch(`/api/solana/status?sig=${encodeURIComponent(signature)}`).then((r) => r.json()).catch(() => null);
+    if (!res) continue;
+    if (res.status === "failed") throw new Error(`The transaction failed on chain: ${res.error}`);
+    if (res.status === "confirmed" || res.status === "finalized") return res.status;
+    onStatus?.(res.status);
+  }
+  throw new Error("Not confirmed yet. Check the explorer link; it may still land, or it expired.");
 }

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { canExit, canIncreaseRisk } from "../../../../../packages/config/src/markets";
 import { writeGate } from "../../../lib/auth";
+import { pilotCapLeft } from "../../../lib/pilot";
 import { auth, BadRequest, handle, json, routeOf, sameOrigin, SESSION_COOKIE, units } from "../../../lib/server";
 
 /**
@@ -20,6 +21,9 @@ export const POST = (req: Request) => handle(async () => {
     if (!canIncreaseRisk(route)) return json({ error: route.note ?? "This market is read only." }, 403);
     const blocked = writeGate(session.base, process.env);
     if (blocked) return json({ error: blocked }, 403);
+    // The adapter counts every Morpho route; this adds the linked Solana wallet's Kamino debt to the same cap.
+    if (action === "borrow" && session.solana && units(amount, 6) > await pilotCapLeft(session))
+      return json({ error: "exceeds the pilot loan cap across Base and Solana" }, 403);
   } else if (!canExit(route)) return json({ error: "This market is not supported." }, 403);
 
   const owner = session.base;

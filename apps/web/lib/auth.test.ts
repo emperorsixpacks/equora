@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
-import { createAuth, writeGate } from "./auth";
+import { createAuth, solanaWriteGate, writeGate } from "./auth";
 
 const evm = privateKeyToAccount(generatePrivateKey());
 const stellar = Keypair.random();
@@ -99,5 +99,17 @@ describe("Solana link", async () => {
     c = auth.linkChallenge(ORIGIN, session, k.address);
     expect(() => auth.linkVerify(c.nonce, k.sign(c.message), session, "https://evil.example")).toThrow(/another sign-in/);
     expect(() => auth.linkChallenge(ORIGIN, session, "0x1234")).toThrow(/invalid Solana/);
+  });
+});
+
+describe("solanaWriteGate", () => {
+  const pilot = "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD";
+  const other = "5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua";
+  it("needs the switch, a linked wallet and the exact pilot address", () => {
+    expect(solanaWriteGate(pilot, { PILOT_SOLANA_ADDRESS: pilot })).toMatch(/switched off/);
+    expect(solanaWriteGate(undefined, { MAINNET_WRITE_ENABLED: "true", PILOT_SOLANA_ADDRESS: pilot })).toMatch(/Link/);
+    expect(solanaWriteGate(other, { MAINNET_WRITE_ENABLED: "true", PILOT_SOLANA_ADDRESS: pilot })).toMatch(/pilot/);
+    expect(solanaWriteGate(pilot, { MAINNET_WRITE_ENABLED: "true" })).toMatch(/pilot/);
+    expect(solanaWriteGate(pilot, { MAINNET_WRITE_ENABLED: "true", PILOT_SOLANA_ADDRESS: pilot })).toBeNull();
   });
 });

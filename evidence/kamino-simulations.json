@@ -1,0 +1,79 @@
+{
+  "observedAt": "2026-12-24T05:19:07.795Z",
+  "routeId": "kamino:solana:5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua:UvXjBuC7YZYaGB9Rn1PpBD1GySmjzunXgE8Zev9ua8d:97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+  "lookupTable": "8ofreL6hKfEet1DnhHVGvCTnSdz4pg85PpbuCUHnEcKm",
+  "note": "Unsigned transactions simulated with sigVerify off against real owners' Vanilla obligations. Nothing was signed or sent; owners are not recorded.",
+  "results": [
+    {
+      "action": "borrow",
+      "amount": "100000",
+      "programs": [
+        "Compute budget",
+        "Associated token account",
+        "Kamino Lend"
+      ],
+      "steps": [
+        "CreateLiquidityUserAta",
+        "RefreshReserve",
+        "RefreshReserve",
+        "RefreshObligation",
+        "borrowObligationLiquidityV2"
+      ],
+      "unitsConsumed": "152248",
+      "bytes": 507
+    },
+    {
+      "action": "repay",
+      "amount": "100000",
+      "programs": [
+        "Compute budget",
+        "Kamino Lend"
+      ],
+      "steps": [
+        "RefreshReserve",
+        "RefreshReserve",
+        "RefreshObligation",
+        "repayObligationLiquidityV2"
+      ],
+      "unitsConsumed": "139491",
+      "bytes": 461
+    },
+    {
+      "action": "withdraw",
+      "amount": "10000",
+      "programs": [
+        "Compute budget",
+        "Associated token account",
+        "Kamino Lend"
+      ],
+      "steps": [
+        "CreateUserAta",
+        "RefreshReserve",
+        "RefreshReserve",
+        "RefreshObligation",
+        "withdrawObligationCollateralAndRedeemReserveCollateralV2"
+      ],
+      "unitsConsumed": "141463",
+      "bytes": 478
+    },
+    {
+      "action": "deposit",
+      "amount": "10000",
+      "programs": [
+        "Compute budget",
+        "Associated token account",
+        "Kamino Lend"
+      ],
+      "steps": [
+        "CreateUserAta",
+        "RefreshReserve",
+        "RefreshReserve",
+        "RefreshObligation",
+        "depositReserveLiquidityAndObligationCollateralV2"
+      ],
+      "unitsConsumed": "153471",
+      "bytes": 478
+    }
+  ],
+  "failures": []
+}
