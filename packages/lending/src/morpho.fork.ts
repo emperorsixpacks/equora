@@ -9,7 +9,7 @@ import {
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { base } from "viem/chains";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { baseMarket as m } from "../../config/src/index";
+import { morphoMarketConfig, morphoRoutes } from "../../config/src/markets";
 import { FORK_URL } from "./fork.setup";
 import { createMorphoAdapter, erc20Abi, pilotPolicy } from "./morpho";
 import type { UnsignedCall } from "./types";
@@ -19,11 +19,17 @@ const client = createPublicClient({ chain: base, transport }) as PublicClient;
 const anvil = createTestClient({ chain: base, mode: "anvil", transport });
 const wallet = createWalletClient({ chain: base, transport });
 const now = async () => Number((await client.getBlock()).timestamp);
-const adapter = createMorphoAdapter({ client, market: m, now });
-
-const ONE = 10n ** 18n;
-const COLLATERAL = ONE / 10n; // about 73 USDC at the recorded block
 const LOAN = 10_000_000n;
+
+/** Each case: a route that may write, and collateral worth roughly 68-74 USDC at the fork block. */
+const cases = [
+  { symbol: "deSPXA", collateral: 10n ** 17n }, // 0.1 deSPXA
+  { symbol: "AAPLc", collateral: 20_000_000n }, // 0.2 AAPLc (8 decimals)
+].map(({ symbol, collateral }) => ({ route: morphoRoutes.find((r) => r.collateral.symbol === symbol)!, collateral }));
+
+describe.each(cases)("$route.collateral.symbol", ({ route, collateral: COLLATERAL }) => {
+const m = morphoMarketConfig(route);
+const adapter = createMorphoAdapter({ client, market: m, now });
 
 let owner: Address;
 let snapshot: Hex;
@@ -117,6 +123,24 @@ describe("lifecycle", () => {
   });
 });
 
+describe("multi-market", () => {
+  it("counts debt on Equora's other routes toward one pilot cap", async () => {
+    await execute(await adapter.prepareSupply(owner, COLLATERAL));
+    const shared = createMorphoAdapter({ client, market: m, now, otherDebt: async () => 20_000_000n });
+    expect((await shared.quoteBorrow(owner, 0n, LOAN)).blockers).toContain("exceeds the pilot loan cap");
+    expect((await shared.quoteBorrow(owner, 0n, 1n)).maxBorrow).toBeLessThan(5_000_000n);
+  });
+
+  it("reads the share multiplier for B20 tokens only, and values raw units", async () => {
+    await execute(await adapter.prepareSupply(owner, COLLATERAL));
+    const p = await adapter.getPosition(owner);
+    expect(p.collateralDecimals).toBe(route.collateral.decimals);
+    if (route.collateral.b20) expect(p.uiMultiplier! >= 10n ** 18n).toBe(true);
+    else expect(p.uiMultiplier).toBeNull();
+    expect(p.value).toBe((COLLATERAL * p.market.price!) / 10n ** 36n);
+  });
+});
+
 describe("refusals", () => {
   it("blocks borrowing past the LTV cap, loan cap and liquidity", async () => {
     await execute(await adapter.prepareSupply(owner, COLLATERAL));
@@ -174,4 +198,5 @@ describe("refusals", () => {
     const other = createMorphoAdapter({ client, market: { ...m, chainId: 1 } });
     await expect(other.getMarket()).rejects.toThrow(/wrong chain/);
   });
+});
 });

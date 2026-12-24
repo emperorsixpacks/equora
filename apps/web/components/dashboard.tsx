@@ -4,12 +4,14 @@ import { useCallback, useEffect, useState } from "react";
 import { formatUnits } from "viem";
 import { pricePerToken } from "../../../packages/risk/src/scenario";
 import { api } from "../lib/api";
-import { pct, usdc } from "../lib/format";
+import { pct, sharesShown, usdc } from "../lib/format";
 import { useSession } from "../lib/session";
 import { LoanPanel, type Market, type Position } from "./loan-panel";
+import { MarketPicker, type MarketRow } from "./markets";
 import { RiskPanel } from "./risk-panel";
 import { Runway } from "./runway";
 import { Shell } from "./shell";
+import { SolanaMarkets } from "./solana-markets";
 import { Term, TIPS } from "./term";
 import { Ticker } from "./ticker";
 
@@ -27,19 +29,42 @@ export function Dashboard() {
   const [limit, setLimit] = useState<string | null>(null);
   const [stellarUsdc, setStellarUsdc] = useState<string>("");
   const [transit, setTransit] = useState<Transfer[]>([]);
+  const [rows, setRows] = useState<MarketRow[] | null>(null);
+  const [routeId, setRouteId] = useState<string | null>(null);
+
+  // Markets, and which one this person is looking at: the URL's ?market=SYMBOL, else one they already use.
+  const loadRows = useCallback(async () => {
+    const list = await api<MarketRow[]>(`/api/markets${evm ? `?owner=${evm}` : ""}`).catch(() => null);
+    if (!list) return;
+    setRows(list);
+    setRouteId((cur) => {
+      if (cur) return cur;
+      const want = new URLSearchParams(window.location.search).get("market")?.toLowerCase();
+      const used = list.find((r) => r.position && (BigInt(r.position.debt) > 0n || BigInt(r.position.collateral) > 0n));
+      return (list.find((r) => r.route.symbol.toLowerCase() === want) ?? used ?? list[0]!).route.routeId;
+    });
+  }, [evm]);
+  const choose = (id: string) => {
+    setRouteId(id);
+    const sym = rows?.find((r) => r.route.routeId === id)?.route.symbol;
+    if (sym) window.history.replaceState(null, "", `?market=${sym}`);
+  };
 
   const refresh = useCallback(async () => {
-    try { setMarket(await api<Market>("/api/market")); setMarketError(""); }
+    if (!routeId) return;
+    const q = `route=${encodeURIComponent(routeId)}`;
+    try { setMarket(await api<Market>(`/api/market?${q}`)); setMarketError(""); }
     catch (e) { setMarketError((e as Error).message); }
     if (!evm) return;
     await Promise.all([
-      api<Position>(`/api/position?owner=${evm}`).then((p) => { setPosition(p); setPositionError(""); }, (e) => setPositionError(e.message)),
+      api<Position>(`/api/position?${q}&owner=${evm}`).then((p) => { setPosition(p); setPositionError(""); }, (e) => setPositionError(e.message)),
       // The limit does not depend on the amount asked for.
-      api<{ maxBorrow: string }>(`/api/quote?owner=${evm}&amount=0.000001`).then((q) => setLimit(q.maxBorrow), () => setLimit(null)),
+      api<{ maxBorrow: string }>(`/api/quote?${q}&owner=${evm}&amount=0.000001`).then((q) => setLimit(q.maxBorrow), () => setLimit(null)),
     ]);
-  }, [evm]);
+  }, [evm, routeId]);
 
-  useEffect(() => { setPosition(null); setLimit(null); }, [evm]);
+  useEffect(() => { void loadRows(); const t = setInterval(loadRows, 60_000); return () => clearInterval(t); }, [loadRows]);
+  useEffect(() => { setPosition(null); setLimit(null); setMarket(null); }, [evm, routeId]);
   useEffect(() => { void refresh(); const t = setInterval(refresh, 30_000); return () => clearInterval(t); }, [refresh]);
   useEffect(() => {
     if (!verified) return setTransit([]);
@@ -56,7 +81,12 @@ export function Dashboard() {
     }, () => setStellarUsdc("Unavailable"));
   }, [stellar]);
 
+  const done = useCallback(async () => { await Promise.all([refresh(), loadRows()]); }, [refresh, loadRows]);
   const price = market?.price ? BigInt(market.price) : null;
+  const route = market?.route;
+  const sym = route?.symbol ?? "";
+  const dec = route?.decimals ?? 18;
+  const shares = position && route?.b20 ? sharesShown(position.collateral, dec, position.uiMultiplier) : null;
   const c = position ? BigInt(position.collateral) : 0n;
   const d = position ? BigInt(position.debt) : 0n;
 
@@ -65,20 +95,21 @@ export function Dashboard() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="flex items-center gap-2 text-sm text-muted">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 font-medium text-ink">deSPXA → USDC</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 font-medium text-ink">{sym || "…"} → USDC</span>
             Morpho market on Base
           </p>
-          <h1 className="mt-3 text-4xl font-light tracking-tight sm:text-5xl">{evm ? "Your credit line" : "Borrow against the S&P 500"}</h1>
+          <h1 className="mt-3 text-4xl font-light tracking-tight sm:text-5xl">{evm ? "Your credit line" : "Borrow against tokenized stocks"}</h1>
         </div>
         {market && (
-          <p className="text-sm text-muted">1 deSPXA = <span className="font-semibold text-ink">{price ? usdc(pricePerToken(price)) : "unavailable"}</span>{market.stale && <span className="text-caution">, out of date</span>}</p>
+          <p className="text-sm text-muted">1 {sym} = <span className="font-semibold text-ink">{price ? usdc(pricePerToken(price, false, dec)) : "unavailable"}</span>{market.stale && <span className="text-caution">, out of date</span>}</p>
         )}
       </header>
+      <MarketPicker rows={rows} selected={routeId ?? ""} onSelect={choose} />
 
       {evm && (
         <dl className="mt-8 grid grid-cols-2 gap-x-6 gap-y-6 border-y border-line py-6 lg:grid-cols-4">
           <Stat label="You owe" value={position ? num(d, 6) : null} unit="USDC" />
-          <Stat label="Your collateral" value={position ? num(c, 18, 4) : null} unit={position?.value ? `deSPXA, worth ${usdc(position.value)}` : "deSPXA"} />
+          <Stat label="Your collateral" value={position ? num(c, dec, 4) : null} unit={`${sym}${shares ? ` (${shares} shares)` : ""}${position?.value ? `, worth ${usdc(position.value)}` : ""}`} />
           <Stat label={<Term tip={TIPS.limit}>You can still borrow</Term>} value={limit === null ? null : num(limit, 6)} unit="USDC" />
           <Stat label={<Term tip={TIPS.rate}>Borrow rate</Term>} value={market ? (market.borrowApy * 100).toFixed(2) : null} unit="% a year, variable" />
         </dl>
@@ -88,14 +119,15 @@ export function Dashboard() {
       <div className="mt-8 grid items-start gap-6 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-6">
           {!evm ? <Welcome market={market} /> : position && price
-            ? <Runway collateral={c} debt={d} price={price} lltv={BigInt(market!.lltv)} policyLtv={BigInt(market!.policyLtv)} />
+            ? <Runway collateral={c} debt={d} price={price} lltv={BigInt(market!.lltv)} policyLtv={BigInt(market!.policyLtv)} symbol={sym} decimals={dec} index={route?.symbol === "deSPXA"} />
             : <div className="h-80 animate-pulse rounded-[2rem] bg-hero/90 motion-reduce:animate-none" aria-label="Reading your position" />}
           {evm && position && <Money base={usdc(position.loanBalance)} stellar={stellar ? stellarUsdc || "Reading…" : null} transit={transit} verified={verified} />}
-          {evm && <RiskPanel owner={evm} verified={verified} version={position ? `${position.debt}:${position.collateral}:${position.loanBalance}` : ""} />}
+          {evm && routeId && <RiskPanel owner={evm} route={routeId} verified={verified} version={position ? `${position.debt}:${position.collateral}:${position.loanBalance}` : ""} />}
           {market ? <Details market={market} /> : <p className="text-muted">{marketError ? `Could not read the market: ${marketError}` : "Reading the market from Base…"}</p>}
         </div>
-        <LoanPanel evm={evm} session={session} verified={verified} market={market} position={position} limit={limit} onDone={refresh} />
+        <LoanPanel evm={evm} session={session} verified={verified} market={market} position={position} limit={limit} onDone={done} />
       </div>
+      <SolanaMarkets />
     </Shell>
   );
 }
@@ -142,10 +174,10 @@ function Money({ base, stellar, transit, verified }: { base: string; stellar: st
 function Welcome({ market }: { market: Market | null }) {
   const { openWallets } = useSession();
   const steps = [
-    ["Supply deSPXA on Base", "Your tokenized S&P 500 shares go into Morpho, a lending market. You keep the exposure."],
+    ["Supply tokenized stocks on Base", "deSPXA (S&P 500) or Apple shares go into Morpho, a lending market. You keep the exposure."],
     ["Borrow USDC", `Up to ${market ? pct(market.policyLtv, 0) : "35%"} of what they're worth, at a variable rate.`],
     ["Move it to Stellar", "Circle's bridge burns it on Base and mints it on Stellar."],
-    ["Spend, then bring it back", "Repay any time to get all your deSPXA back."],
+    ["Spend, then bring it back", "Repay any time to get all your shares back."],
   ];
   return (
     <section className="on-hero rounded-[2rem] bg-hero p-7 text-white sm:p-10" aria-labelledby="welcome">
@@ -169,6 +201,7 @@ function Details({ market }: { market: Market }) {
     [<Term key="r" tip={TIPS.rate}>Borrow rate</Term>, `${(market.borrowApy * 100).toFixed(2)}% a year, variable`],
     [<Term key="c" tip={TIPS.cap}>Equora's limit</Term>, `${pct(market.policyLtv, 0)} of value, up to ${usdc(market.loanCap)} in the pilot`],
     [<Term key="q" tip={TIPS.liquidation}>Liquidation starts at</Term>, `${pct(market.lltv, 0)} of value`],
+    ["Collateral token", `${market.route.symbol}, ${market.route.name}${market.route.b20 ? " (Coinbase tokenized stock)" : ""}`],
     ["Read at Base block", `${market.blockNumber}${market.stale ? ", out of date" : ""}`],
   ];
   return (

@@ -78,3 +78,11 @@ describe("maxWithdraw", () => {
     expect(maxWithdraw(token, 300n * 10n ** 6n, price, cap)).toBe(0n);
   });
 });
+
+describe("pricePerToken decimals", () => {
+  it("prices an 8-decimal token per whole token", () => {
+    // AAPLc oracle price at block 74480770: 342.315205 USDC per token.
+    expect(pricePerToken(3423152051900000000000000000000000000n, false, 8)).toBe(342_315_205n);
+    expect(pricePerToken(3423152051900000000000000000000000001n, true, 8)).toBe(342_315_206n);
+  });
+});

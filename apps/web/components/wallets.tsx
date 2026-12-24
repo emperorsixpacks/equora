@@ -51,7 +51,7 @@ export function WalletsPanel({ onSignedIn, stacked = false }: { onSignedIn?: () 
   return (
     <div>
       <div className={`grid gap-3 ${stacked ? "" : "sm:grid-cols-2"}`}>
-        <Card chain="Base" role="Holds your deSPXA and the loan" connected={!!s.evm}
+        <Card chain="Base" role="Holds your stock tokens and the loan" connected={!!s.evm}
           icon={s.base.wallet?.icon ? <img src={s.base.wallet.icon} alt="" className="size-10" /> : BaseIcon}>
           {s.evm ? (
             <>

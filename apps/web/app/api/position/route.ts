@@ -1,4 +1,6 @@
-import { adapter, address, handle, json } from "../../../lib/server";
+import { address, handle, json, routeOf } from "../../../lib/server";
 
-export const GET = (req: Request) =>
-  handle(async () => json(await adapter.getPosition(address(new URL(req.url).searchParams.get("owner")))));
+export const GET = (req: Request) => handle(async () => {
+  const q = new URL(req.url).searchParams;
+  return json(await routeOf(q.get("route")).adapter.getPosition(address(q.get("owner"))));
+});

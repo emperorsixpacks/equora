@@ -11,9 +11,11 @@ export function liquidationPrice(collateral: bigint, debt: bigint, lltv: bigint)
   return divUp(debt * ORACLE_SCALE * WAD, collateral * lltv);
 }
 
-/** USDC base units (6 decimals) for one whole collateral token (18 decimals). Round a liquidation price up. */
-export const pricePerToken = (price: bigint, roundUp = false) =>
-  roundUp ? divUp(price * 10n ** 18n, ORACLE_SCALE) : (price * 10n ** 18n) / ORACLE_SCALE;
+/** USDC base units (6 decimals) for one whole collateral token. Round a liquidation price up. */
+export const pricePerToken = (price: bigint, roundUp = false, decimals = 18) => {
+  const one = 10n ** BigInt(decimals);
+  return roundUp ? divUp(price * one, ORACLE_SCALE) : (price * one) / ORACLE_SCALE;
+};
 
 export interface Summary { value: bigint; ltv: bigint | null; liquidationPrice: bigint | null; roomBps: bigint | null; liquidatable: boolean }
 

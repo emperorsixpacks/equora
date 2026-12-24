@@ -4,13 +4,14 @@ import { useEffect, useState } from "react";
 import { parseUnits } from "viem";
 import { after, maxWithdraw, pricePerToken, summarise, type Change } from "../../../packages/risk/src/scenario";
 import { api } from "../lib/api";
-import { despxa, pct, roomPct, usdc } from "../lib/format";
+import { pct, roomPct, tokens, usdc } from "../lib/format";
 import { useSession, type Session } from "../lib/session";
 import { send, type PreparedCall } from "../lib/wallets";
+import type { RouteInfo } from "./markets";
 import { Term, TIPS } from "./term";
 
-export type Position = { collateral: string; debt: string; collateralBalance: string; loanBalance: string; value: string | null };
-export type Market = { blockNumber: string; price: string | null; stale: boolean; liquidity: string; borrowApy: number; lltv: string; policyLtv: string; loanCap: string; marketId: string };
+export type Position = { collateral: string; debt: string; collateralBalance: string; loanBalance: string; value: string | null; collateralDecimals: number; uiMultiplier: string | null };
+export type Market = { blockNumber: string; price: string | null; stale: boolean; liquidity: string; borrowApy: number; lltv: string; policyLtv: string; loanCap: string; marketId: string; route: RouteInfo };
 type Quote = { maxBorrow: string; blockers: string[] };
 type Mode = "borrow" | "repay";
 
@@ -55,7 +56,7 @@ const NEXT: Record<string, [string, string, string]> = {
   borrow: ["USDC is in your Base wallet.", "Move it to Stellar to spend it", "/transfers"],
   repayPartial: ["Part of the loan is repaid.", "Your room to fall has grown.", ""],
   repayFull: ["Loan repaid in full.", "You can withdraw all your collateral.", ""],
-  withdraw: ["deSPXA is back in your Base wallet.", "", ""],
+  withdraw: ["Your collateral is back in your Base wallet.", "", ""],
 };
 
 export function LoanPanel({ evm, session, verified, market, position, limit, onDone }: {
@@ -73,6 +74,11 @@ export function LoanPanel({ evm, session, verified, market, position, limit, onD
   const [busy, setBusy] = useState(false);
   const note = (text: string, hash?: string, failed?: boolean) => setLog((l) => [...l, { text, hash, failed }]);
 
+  const route = market?.route;
+  const sym = route?.symbol ?? "";
+  const dec = route?.decimals ?? 18;
+  const coll = (v: bigint) => tokens(v, dec, sym);
+  const readOnly = !!route && route.state !== "ENABLED_WRITE";
   const price = market?.price ? BigInt(market.price) : null;
   const lltv = market ? BigInt(market.lltv) : 0n;
   const cap = market ? BigInt(market.policyLtv) : 0n;
@@ -82,8 +88,8 @@ export function LoanPanel({ evm, session, verified, market, position, limit, onD
   const walletUsdc = position ? BigInt(position.loanBalance) : 0n;
 
   const borrowing = mode === "borrow";
-  const a = parse(first, borrowing ? 18 : 6);
-  const b = parse(second, borrowing ? 6 : 18);
+  const a = parse(first, borrowing ? dec : 6);
+  const b = parse(second, borrowing ? 6 : dec);
 
   const changes: Change[] = [];
   if (a !== null && b !== null) {
@@ -100,11 +106,13 @@ export function LoanPanel({ evm, session, verified, market, position, limit, onD
   // Server check of a borrow, including any collateral added in the same go.
   useEffect(() => {
     setQuote(null);
-    if (!borrowing || !evm || !b || a === null) return;
+    if (!borrowing || !evm || !b || a === null || !route) return;
     let current = true;
-    const t = setTimeout(() => api<Quote>(`/api/quote?owner=${evm}&amount=${second}&collateral=${first || "0"}`).then((q) => current && setQuote(q), () => {}), 350);
+    const t = setTimeout(() => api<Quote>(`/api/quote?route=${encodeURIComponent(route.routeId)}&owner=${evm}&amount=${second}&collateral=${first || "0"}`).then((q) => current && setQuote(q), () => {}), 350);
     return () => { current = false; clearTimeout(t); };
-  }, [borrowing, evm, first, second, a, b]);
+  }, [borrowing, evm, first, second, a, b, route]);
+  // A different market starts a fresh form.
+  useEffect(() => { setFirst(""); setSecond(""); setRepayAll(false); setDone(null); setLog([]); if (readOnly) setMode("repay"); }, [route?.routeId, readOnly]);
 
   const reset = (m: Mode) => { setMode(m); setFirst(""); setSecond(""); setRepayAll(false); setDone(null); setLog([]); };
 
@@ -114,8 +122,8 @@ export function LoanPanel({ evm, session, verified, market, position, limit, onD
     try {
       // One action at a time: a borrow is prepared only after the collateral behind it is confirmed.
       for (const change of changes) {
-        const amount = change.action === "repayFull" ? "" : change.action === "supply" || change.action === "withdraw" ? toInput(change.amount, 18) : toInput(change.amount, 6);
-        const { calls } = await api<{ calls: PreparedCall[] }>("/api/calls", { action: change.action, amount });
+        const amount = change.action === "repayFull" ? "" : change.action === "supply" || change.action === "withdraw" ? toInput(change.amount, dec) : toInput(change.amount, 6);
+        const { calls } = await api<{ calls: PreparedCall[] }>("/api/calls", { route: route!.routeId, action: change.action, amount });
         for (const call of calls) {
           note(`${call.summary}: confirm in your wallet.`);
           await send(call, (hash) => note(`${call.summary}: sent.`, hash));
@@ -136,23 +144,23 @@ export function LoanPanel({ evm, session, verified, market, position, limit, onD
   const then = price && changes.length ? summarise(next.collateral, next.debt, price, lltv, cap) : null;
   const over = then?.ltv != null && then.ltv > cap && (then.ltv > (now?.ltv ?? 0n));
 
-  const per = price ? pricePerToken(price) : null;
-  const worthEq = (v: bigint | null) => (v && per ? `≈ ${usdc((v * per) / 10n ** 18n)}` : null);
+  const per = price ? pricePerToken(price, false, dec) : null;
+  const worthEq = (v: bigint | null) => (v && per ? `≈ ${usdc((v * per) / 10n ** BigInt(dec))}` : null);
   const label = borrowing
     ? (a && b ? "Supply and borrow" : a ? "Supply collateral" : b ? "Borrow USDC" : "Enter an amount")
     : (((repayAll && d > 0n) || a) && b ? "Repay and withdraw" : repayAll && d > 0n ? "Repay everything" : a ? "Repay" : b ? "Withdraw collateral" : "Enter an amount");
   const borrowMax = quote ? BigInt(quote.maxBorrow) : limit ? BigInt(limit) : null;
   const tooMuch = borrowing && !!b && borrowMax !== null && b > borrowMax && !a
     ? `You can borrow up to ${usdc(borrowMax)} right now.`
-    : borrowing && !!a && a > walletEq ? `Your wallet holds ${despxa(walletEq)}.`
+    : borrowing && !!a && a > walletEq ? `Your wallet holds ${coll(walletEq)}.`
     : !borrowing && !repayAll && !!a && a > walletUsdc ? `Your Base wallet holds ${usdc(walletUsdc)}.` : null;
   const blocked = !!quote?.blockers.length || !!tooMuch;
   const ltv = (s: typeof now) => (!s ? "–" : s.ltv === null ? "uncovered" : pct(s.ltv));
-  const liq = (s: typeof now) => (!s || s.liquidationPrice === null ? "none" : usdc(pricePerToken(s.liquidationPrice, true)));
+  const liq = (s: typeof now) => (!s || s.liquidationPrice === null ? "none" : usdc(pricePerToken(s.liquidationPrice, true, dec)));
   const room = (s: typeof now) => (!s || s.roomBps === null ? "no debt" : roomPct(s.roomBps));
   const rows: [React.ReactNode, string, string | null][] = [
     ["You owe", usdc(d), then ? usdc(next.debt) : null],
-    ["Collateral", despxa(c), then ? despxa(next.collateral) : null],
+    ["Collateral", coll(c), then ? coll(next.collateral) : null],
     [<Term key="ltv" tip={TIPS.ltv}>Loan to value</Term>, ltv(now), then ? ltv(then) : null],
     [<Term key="liq" tip={TIPS.liquidation}>Sold below</Term>, liq(now), then ? liq(then) : null],
     ["Room to fall", room(now), then ? room(then) : null],
@@ -164,17 +172,18 @@ export function LoanPanel({ evm, session, verified, market, position, limit, onD
         <h2 id="manage" className="font-display text-xl font-medium">Your loan</h2>
         <div role="group" aria-label="Choose what to do" className="flex rounded-full bg-surface p-1 shadow-sm">
           {(["borrow", "repay"] as const).map((m) => (
-            <button key={m} type="button" aria-pressed={mode === m} disabled={busy} onClick={() => reset(m)}
+            <button key={m} type="button" aria-pressed={mode === m} disabled={busy || (m === "borrow" && readOnly)} onClick={() => reset(m)}
               className={`min-h-9 rounded-full px-4 text-sm font-semibold capitalize transition-colors ${mode === m ? "bg-ink text-white" : "text-muted hover:text-ink"}`}>{m}</button>
           ))}
         </div>
       </div>
 
+      {readOnly && <p className="mx-3 mb-2 rounded-xl bg-surface px-3 py-2 text-sm text-muted">{route?.note ?? "This market is read only."} You can still repay and withdraw here.</p>}
       <form key={mode} className="enter space-y-2" onSubmit={submit}>
         {borrowing ? (
           <>
-            <Amount label="Add collateral (optional)" unit="deSPXA" decimals={18} value={first} onChange={setFirst}
-              worth={worthEq(a)} balance={position ? `${despxa(walletEq)} in wallet` : ""} max={position ? walletEq : null} />
+            <Amount label="Add collateral (optional)" unit={sym} decimals={dec} value={first} onChange={setFirst}
+              worth={worthEq(a)} balance={position ? `${coll(walletEq)} in wallet` : ""} max={position ? walletEq : null} />
             <Amount label="Borrow" unit="USDC" decimals={6} value={second} onChange={setSecond}
               worth={market ? `${(market.borrowApy * 100).toFixed(2)}% a year, variable` : null}
               balance={quote ? `up to ${usdc(quote.maxBorrow)}` : limit ? `up to ${usdc(limit)}` : ""} max={quote ? BigInt(quote.maxBorrow) : limit ? BigInt(limit) : null} />
@@ -187,8 +196,8 @@ export function LoanPanel({ evm, session, verified, market, position, limit, onD
               <input type="checkbox" className="size-4 accent-action" checked={repayAll} disabled={busy || d === 0n} onChange={(e) => { setRepayAll(e.target.checked); setFirst(""); }} />
               Repay everything, interest included
             </label>
-            <Amount label="Withdraw collateral (optional)" unit="deSPXA" decimals={18} value={second} onChange={setSecond}
-              worth={worthEq(b)} balance={position ? `${despxa(c)} supplied` : ""}
+            <Amount label="Withdraw collateral (optional)" unit={sym} decimals={dec} value={second} onChange={setSecond}
+              worth={worthEq(b)} balance={position ? `${coll(c)} supplied` : ""}
               max={price && position ? maxWithdraw(c, repayAll ? 0n : d - (a && a < d ? a : a ? d : 0n), price, cap) : null} />
           </>
         )}
@@ -211,7 +220,7 @@ export function LoanPanel({ evm, session, verified, market, position, limit, onD
           {quote?.blockers.map((x) => <p key={x} className="enter mt-2 text-sm text-danger">Not possible: {x}.</p>)}
         </div>
 
-        <button className="btn btn-primary min-h-14 w-full text-base" disabled={busy || !verified || !!session?.writeBlocked || !changes.length || blocked || over}>
+        <button className="btn btn-primary min-h-14 w-full text-base" disabled={busy || !verified || (borrowing && (!!session?.writeBlocked || readOnly)) || !changes.length || blocked || over}>
           {busy ? "Waiting for your wallet…" : label}
         </button>
       </form>
@@ -219,7 +228,7 @@ export function LoanPanel({ evm, session, verified, market, position, limit, onD
       <p className="px-3 pb-1 pt-3 text-sm text-muted">
         {!verified
           ? <><button type="button" className="font-semibold text-action underline" onClick={openWallets}>Sign in with both wallets</button> to make changes.</>
-          : session?.writeBlocked ?? "Your wallet shows each transaction before you confirm it."}
+          : borrowing && session?.writeBlocked ? session.writeBlocked : "Your wallet shows each transaction before you confirm it."}
       </p>
 
       {log.length > 0 && (

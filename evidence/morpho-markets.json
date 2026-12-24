@@ -1,0 +1,114 @@
+{
+  "observedAt": "2026-12-24T04:32:47.234Z",
+  "chainId": 8453,
+  "block": "74481893",
+  "blockTimestamp": "1798086754",
+  "note": "Read-only onchain check. A market here is not a reservation of liquidity or proof that any wallet may hold the collateral.",
+  "routes": [
+    {
+      "routeId": "morpho:8453:0x4440abd9eff38ebf76b8f64c074682acef8c89e77555075478a7582883206604",
+      "state": "ENABLED_WRITE",
+      "marketId": "0x4440abd9eff38ebf76b8f64c074682acef8c89e77555075478a7582883206604",
+      "params": {
+        "loanToken": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "collateralToken": "0x9c5C365e764829876243d0b289733B9D2b729685",
+        "oracle": "0x98c27f1C7772d66bCF837F0b8A435A31E6e85b6d",
+        "irm": "0x46415998764C29aB2a25CbeA6254146D50D22687",
+        "lltv": "770000000000000000"
+      },
+      "collateral": {
+        "symbol": "deSPXA",
+        "name": "S&P 500 DeFi (Centrifuge)",
+        "decimals": 18,
+        "uiMultiplier": null
+      },
+      "price": "743590492265790873631000000",
+      "borrowApy": 0.05004950309207521,
+      "totals": {
+        "supplyAssets": "25722747434",
+        "borrowAssets": "22200329277",
+        "liquidity": "3522418157"
+      },
+      "pilot": null
+    },
+    {
+      "routeId": "morpho:8453:0xae1a30486234bf7e7ac166c7c03d9bc5f2cd8a39be2c48e73c665ac7148c3c28",
+      "state": "ENABLED_WRITE",
+      "marketId": "0xae1a30486234bf7e7ac166c7c03d9bc5f2cd8a39be2c48e73c665ac7148c3c28",
+      "params": {
+        "loanToken": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "collateralToken": "0xb200000000000000000000C2e324d24d7eEcd1fb",
+        "oracle": "0xEcC5c9bf18CB2CfC94C2f7EFf8BDd5837A60AB0e",
+        "irm": "0x46415998764C29aB2a25CbeA6254146D50D22687",
+        "lltv": "625000000000000000"
+      },
+      "collateral": {
+        "symbol": "AAPLc",
+        "name": "Apple Inc.",
+        "decimals": 8,
+        "uiMultiplier": "1000500389301980219"
+      },
+      "price": "3423152051900000000000000000000000000",
+      "borrowApy": 0.01329598050708069,
+      "totals": {
+        "supplyAssets": "10646830482",
+        "borrowAssets": "3164409455",
+        "liquidity": "7482421027"
+      },
+      "pilot": null
+    },
+    {
+      "routeId": "morpho:8453:0xb4b42dd66cef25614b94510a910d54b2c148e7621d22b4271566724beda63d13",
+      "state": "VERIFIED_READ",
+      "marketId": "0xb4b42dd66cef25614b94510a910d54b2c148e7621d22b4271566724beda63d13",
+      "params": {
+        "loanToken": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "collateralToken": "0xb20000000000000000000078ee7ce2fE4908108C",
+        "oracle": "0x4F698C04d01d9CebCDd9494c189aBdD6C5453f84",
+        "irm": "0x46415998764C29aB2a25CbeA6254146D50D22687",
+        "lltv": "625000000000000000"
+      },
+      "collateral": {
+        "symbol": "NVDAc",
+        "name": "NVIDIA Corporation",
+        "decimals": 8,
+        "uiMultiplier": "1001250567336180055"
+      },
+      "price": "1403070904600000000000000000000000000",
+      "borrowApy": 0.052458061026397176,
+      "totals": {
+        "supplyAssets": "560524100",
+        "borrowAssets": "504713508",
+        "liquidity": "55810592"
+      },
+      "pilot": null
+    },
+    {
+      "routeId": "morpho:8453:0xce983b9ee6344e16ebbcc66812f23caafc63ae83fcc14fa29b66c7e69e9cecf6",
+      "state": "VERIFIED_READ",
+      "marketId": "0xce983b9ee6344e16ebbcc66812f23caafc63ae83fcc14fa29b66c7e69e9cecf6",
+      "params": {
+        "loanToken": "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
+        "collateralToken": "0xb2000000000000000000007b9fcbd005511aCBd5",
+        "oracle": "0x9079857a2b5FFfC3d87052b11b866a185B4A6483",
+        "irm": "0x46415998764C29aB2a25CbeA6254146D50D22687",
+        "lltv": "625000000000000000"
+      },
+      "collateral": {
+        "symbol": "SPCXc",
+        "name": "Space Exploration Technologies Corp.",
+        "decimals": 8,
+        "uiMultiplier": "1000000000000000000"
+      },
+      "price": "1555644750000000000000000000000000000",
+      "borrowApy": 0.054044937477564337,
+      "totals": {
+        "supplyAssets": "6171124351",
+        "borrowAssets": "5388374418",
+        "liquidity": "782749933"
+      },
+      "pilot": null
+    }
+  ],
+  "failures": []
+}

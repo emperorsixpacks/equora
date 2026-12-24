@@ -15,6 +15,11 @@ export interface MarketConfig {
   oracle: Address;
   irm: Address;
   lltv: bigint;
+  /** Shown in call summaries. Defaults suit deSPXA. */
+  collateralSymbol?: string;
+  collateralDecimals?: number;
+  /** Coinbase B20 token: read uiMultiplier for the share count shown. Never used for value. */
+  b20?: boolean;
 }
 
 export const pilotPolicy: Policy = {
@@ -41,10 +46,10 @@ export const erc20Abi = parseAbi([
   "function transfer(address,uint256) returns (bool)",
 ]);
 const oracleAbi = parseAbi(["function price() view returns (uint256)"]);
+const b20Abi = parseAbi(["function uiMultiplier() view returns (uint256)"]);
 const irmAbi = parseAbi(["function rateAtTarget(bytes32) view returns (int256)"]);
 
 const usdc = (x: bigint) => `${formatUnits(x, 6)} USDC`;
-const shares18 = (x: bigint) => `${formatUnits(x, 18)} deSPXA`;
 const positive = (x: bigint | undefined, what: string): bigint => {
   if (x === undefined || x <= 0n) throw new Error(`${what} must be positive`);
   return x;
@@ -56,8 +61,17 @@ export function createMorphoAdapter(options: {
   policy?: Policy;
   /** Unix seconds; overridable so tests on a fork can follow chain time. */
   now?: () => number | Promise<number>;
+  /** The owner's debt on Equora's other routes, so the pilot cap is one total, not one per market. */
+  otherDebt?: (owner: Address) => Promise<bigint>;
+  /**
+   * Read this many blocks behind the head. Public RPC URLs balance across nodes that may not all
+   * have the newest block yet, which fails reads pinned to it. 2 blocks is about 4 seconds on Base.
+   */
+  lagBlocks?: bigint;
 }): LendingAdapter {
-  const { client, market: cfg, policy = pilotPolicy, now = () => Math.floor(Date.now() / 1000) } = options;
+  const { client, market: cfg, policy = pilotPolicy, now = () => Math.floor(Date.now() / 1000), otherDebt = async () => 0n, lagBlocks = 0n } = options;
+  const collateralDecimals = cfg.collateralDecimals ?? 18;
+  const shares = (x: bigint) => `${formatUnits(x, collateralDecimals)} ${cfg.collateralSymbol ?? "deSPXA"}`;
   const params = {
     loanToken: cfg.loanToken, collateralToken: cfg.collateralToken,
     oracle: cfg.oracle, irm: cfg.irm, lltv: cfg.lltv,
@@ -71,7 +85,7 @@ export function createMorphoAdapter(options: {
   /** Every value below comes from one block, and the manifest is re-checked against the chain. */
   async function load() {
     if ((await client.getChainId()) !== cfg.chainId) throw new Error(`wrong chain: expected ${cfg.chainId}`);
-    const block = await client.getBlock();
+    const block = lagBlocks > 0n ? await client.getBlock({ blockNumber: (await client.getBlockNumber()) - lagBlocks }) : await client.getBlock();
     const at = { blockNumber: block.number };
     const onchain = await client.readContract({ address: cfg.morpho, abi: morphoAbi, functionName: "idToMarketParams", args: [cfg.marketId], ...at });
     const [loan, collateral, oracle, irm, lltv] = onchain;
@@ -112,12 +126,15 @@ export function createMorphoAdapter(options: {
     const [, borrowShares, collateral] = await client.readContract({ address: cfg.morpho, abi: morphoAbi, functionName: "position", args: [cfg.marketId, owner], ...m.at });
     const balance = (token: Address) => client.readContract({ address: token, abi: erc20Abi, functionName: "balanceOf", args: [owner], ...m.at });
     const debt = m.accrued.toBorrowAssets(borrowShares, "Up");
+    let uiMultiplier: bigint | null = null;
+    if (cfg.b20) uiMultiplier = await client.readContract({ address: cfg.collateralToken, abi: b20Abi, functionName: "uiMultiplier", ...m.at }).catch(() => null);
     const risk = m.snapshot.price === null ? null : assess(collateral, debt, m.snapshot.price, cfg.lltv, policy.policyLtv);
     const position: PositionSnapshot = {
       owner: getAddress(owner), market: m.snapshot, collateral, borrowShares, debt,
       collateralBalance: await balance(cfg.collateralToken), loanBalance: await balance(cfg.loanToken),
       value: risk?.value ?? null, ltv: risk?.ltv ?? null,
       healthFactor: risk?.healthFactor ?? null, liquidatable: risk?.liquidatable ?? null,
+      collateralDecimals, uiMultiplier,
     };
     return { ...m, position };
   }
@@ -149,7 +166,7 @@ export function createMorphoAdapter(options: {
       const collateral = p.collateral + collateralDelta;
       const before = assess(collateral, p.debt, snapshot.price, cfg.lltv, policy.policyLtv);
       // One unit of slack: Morpho rounds the new debt shares up.
-      const capLeft = policy.loanCap - p.debt - 1n;
+      const capLeft = policy.loanCap - p.debt - (await otherDebt(owner)) - 1n;
       const headroom = { onchainHeadroom: before.onchainHeadroom - 1n, policyHeadroom: before.policyHeadroom - 1n };
       maxBorrow = quoteableBorrow(headroom, snapshot.liquidity, capLeft, policy.loanCap);
       const after = assess(collateral, projectedDebt, snapshot.price, cfg.lltv, policy.policyLtv);
@@ -166,6 +183,11 @@ export function createMorphoAdapter(options: {
   return {
     getMarket: async () => (await load()).snapshot,
     getPosition: async (owner) => (await loadPosition(owner)).position,
+    async debtOf(owner) {
+      const [, borrowShares] = await client.readContract({ address: cfg.morpho, abi: morphoAbi, functionName: "position", args: [cfg.marketId, owner] });
+      if (borrowShares === 0n) return 0n;
+      return (await load()).accrued.toBorrowAssets(borrowShares, "Up");
+    },
     quoteBorrow,
 
     async prepareSupply(owner, amount) {
@@ -173,8 +195,8 @@ export function createMorphoAdapter(options: {
       const { position } = await loadPosition(owner);
       if (amount > position.collateralBalance) throw new Error("insufficient collateral balance");
       return calls(owner, [
-        [cfg.collateralToken, approve(amount), `Allow Morpho to take ${shares18(amount)}`],
-        [cfg.morpho, encodeFunctionData({ abi: morphoAbi, functionName: "supplyCollateral", args: [params, amount, owner, "0x"] }), `Supply ${shares18(amount)} as collateral`],
+        [cfg.collateralToken, approve(amount), `Allow Morpho to take ${shares(amount)}`],
+        [cfg.morpho, encodeFunctionData({ abi: morphoAbi, functionName: "supplyCollateral", args: [params, amount, owner, "0x"] }), `Supply ${shares(amount)} as collateral`],
       ]);
     },
 
@@ -225,7 +247,7 @@ export function createMorphoAdapter(options: {
         if (after.ltv === null || after.ltv > policy.policyLtv) throw new Error("withdraw blocked: would exceed Equora's LTV cap");
       }
       return calls(owner, [
-        [cfg.morpho, encodeFunctionData({ abi: morphoAbi, functionName: "withdrawCollateral", args: [params, amount, owner, owner] }), `Withdraw ${shares18(amount)} to your wallet`],
+        [cfg.morpho, encodeFunctionData({ abi: morphoAbi, functionName: "withdrawCollateral", args: [params, amount, owner, owner] }), `Withdraw ${shares(amount)} to your wallet`],
       ]);
     },
 

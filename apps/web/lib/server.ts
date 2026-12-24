@@ -2,15 +2,33 @@ import "server-only";
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { createPublicClient, http, isAddress, parseUnits, type PublicClient } from "viem";
 import { base } from "viem/chains";
-import { baseMarket } from "../../../packages/config/src/index";
+import { defaultRouteId, morphoMarketConfig, morphoRoute, morphoRoutes, type MorphoRoute } from "../../../packages/config/src/markets";
 import { createMorphoAdapter, pilotPolicy } from "../../../packages/lending/src/morpho";
+import type { LendingAdapter } from "../../../packages/lending/src/types";
 import { createAuth } from "./auth";
 
 setDefaultAutoSelectFamilyAttemptTimeout(2000);
 
 const client = createPublicClient({ chain: base, transport: http(process.env.BASE_RPC_URL || undefined, { retryCount: 4, retryDelay: 800 }) });
-export const adapter = createMorphoAdapter({ client: client as PublicClient, market: baseMarket });
-export { pilotPolicy as policy, baseMarket };
+/** One adapter per registry route. The pilot cap counts the owner's debt on every route together. */
+const adapters = new Map<string, LendingAdapter>();
+for (const r of morphoRoutes) adapters.set(r.routeId, createMorphoAdapter({
+  client: client as PublicClient, market: morphoMarketConfig(r), lagBlocks: 2n,
+  otherDebt: async (owner) => (await Promise.all([...adapters].filter(([id]) => id !== r.routeId).map(([, a]) => a.debtOf(owner)))).reduce((x, y) => x + y, 0n),
+}));
+export const adapter = adapters.get(defaultRouteId)!;
+export { pilotPolicy as policy };
+
+export function routeOf(routeId: string | null | undefined): { route: MorphoRoute; adapter: LendingAdapter } {
+  let route: MorphoRoute;
+  try { route = morphoRoute(routeId); } catch { throw new BadRequest("unknown market"); }
+  return { route, adapter: adapters.get(route.routeId)! };
+}
+/** What the browser needs to know about a route. */
+export const routeInfo = (r: MorphoRoute) => ({
+  routeId: r.routeId, marketId: r.marketId, morpho: r.morpho, state: r.state, note: r.note ?? null,
+  symbol: r.collateral.symbol, name: r.collateral.name, decimals: r.collateral.decimals, b20: r.collateral.b20, exposure: r.collateral.exposure,
+});
 
 const globals = globalThis as { equoraAuth?: ReturnType<typeof createAuth> };
 export const auth = (globals.equoraAuth ??= createAuth());

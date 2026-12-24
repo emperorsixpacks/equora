@@ -1,0 +1,747 @@
+{
+  "observedAt": "2026-12-24T04:48:53.082Z",
+  "slot": "485270762",
+  "program": "KLend2g3cP87fffoy8q1mQqGKjrxjC8boSyAYavgmjD",
+  "lendingMarket": "5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua",
+  "note": "Read-only SDK check. Not a borrow quote, not proof that any wallet may hold xStocks, and no transaction was simulated.",
+  "usdc": {
+    "available": "1179172193457",
+    "borrowed": "5085060600836",
+    "borrowCap": "16000000000000",
+    "borrowApy": 0.06143816961484294,
+    "utilization": 0.8117,
+    "utilizationLimitPct": 0
+  },
+  "routes": [
+    {
+      "routeId": "kamino:solana:5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua:UvXjBuC7YZYaGB9Rn1PpBD1GySmjzunXgE8Zev9ua8d:97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+      "state": "VERIFIED_READ",
+      "symbol": "SPYx",
+      "mint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+      "reserve": "UvXjBuC7YZYaGB9Rn1PpBD1GySmjzunXgE8Zev9ua8d",
+      "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        {
+          "extension": "metadataPointer",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "metadataAddress": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W"
+          }
+        },
+        {
+          "extension": "permanentDelegate",
+          "state": {
+            "delegate": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC"
+          }
+        },
+        {
+          "extension": "defaultAccountState",
+          "state": {
+            "accountState": "initialized"
+          }
+        },
+        {
+          "extension": "scaledUiAmountConfig",
+          "state": {
+            "authority": "S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS",
+            "multiplier": "1.0097654634480615",
+            "newMultiplier": "1.0097654634480615",
+            "newMultiplierEffectiveTimestamp": "1797562800"
+          }
+        },
+        {
+          "extension": "pausableConfig",
+          "state": {
+            "authority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+            "paused": false
+          }
+        },
+        {
+          "extension": "confidentialTransferMint",
+          "state": {
+            "auditorElgamalPubkey": null,
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "autoApproveNewAccounts": false
+          }
+        },
+        {
+          "extension": "transferHook",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "programId": null
+          }
+        },
+        {
+          "extension": "tokenMetadata",
+          "state": {
+            "additionalMetadata": [],
+            "mint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+            "name": "SP500 xStock",
+            "symbol": "SPYx",
+            "updateAuthority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "uri": "https://xstocks-metadata.backed.fi/tokens/Solana/SPYx/metadata.json"
+          }
+        }
+      ],
+      "freezeAuthority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+      "price": "741.650164644493108",
+      "priceAgeSeconds": 2976,
+      "ltvPct": 73,
+      "liquidationPct": 75,
+      "depositCap": "2000000000000",
+      "deposited": "468685089193",
+      "blockers": [
+        "the price is 50 minutes old"
+      ]
+    },
+    {
+      "routeId": "kamino:solana:5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua:2jerdAXR8r2B6z3P7P6VgSiePQX7wqcpbEqdDbm8mgeB:97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+      "state": "VERIFIED_READ",
+      "symbol": "QQQx",
+      "mint": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+      "reserve": "2jerdAXR8r2B6z3P7P6VgSiePQX7wqcpbEqdDbm8mgeB",
+      "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        {
+          "extension": "metadataPointer",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "metadataAddress": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ"
+          }
+        },
+        {
+          "extension": "permanentDelegate",
+          "state": {
+            "delegate": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC"
+          }
+        },
+        {
+          "extension": "defaultAccountState",
+          "state": {
+            "accountState": "initialized"
+          }
+        },
+        {
+          "extension": "scaledUiAmountConfig",
+          "state": {
+            "authority": "S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS",
+            "multiplier": "1.0034560758968376",
+            "newMultiplier": "1.004680009583203",
+            "newMultiplierEffectiveTimestamp": "1797836400"
+          }
+        },
+        {
+          "extension": "pausableConfig",
+          "state": {
+            "authority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+            "paused": false
+          }
+        },
+        {
+          "extension": "confidentialTransferMint",
+          "state": {
+            "auditorElgamalPubkey": null,
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "autoApproveNewAccounts": false
+          }
+        },
+        {
+          "extension": "transferHook",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "programId": null
+          }
+        },
+        {
+          "extension": "tokenMetadata",
+          "state": {
+            "additionalMetadata": [],
+            "mint": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+            "name": "Nasdaq xStock",
+            "symbol": "QQQx",
+            "updateAuthority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "uri": "https://xstocks-metadata.backed.fi/tokens/Solana/QQQx/metadata.json"
+          }
+        }
+      ],
+      "freezeAuthority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+      "price": "680.432094990344022",
+      "priceAgeSeconds": 2976,
+      "ltvPct": 70,
+      "liquidationPct": 72,
+      "depositCap": "1600000000000",
+      "deposited": "288567926236",
+      "blockers": [
+        "the price is 50 minutes old"
+      ]
+    },
+    {
+      "routeId": "kamino:solana:5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua:7B66Az3tJhAo4bLkX8PzTixQ9ZGyHkkjxfVLhF26sP5q:97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+      "state": "VERIFIED_READ",
+      "symbol": "NVDAx",
+      "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      "reserve": "7B66Az3tJhAo4bLkX8PzTixQ9ZGyHkkjxfVLhF26sP5q",
+      "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        {
+          "extension": "metadataPointer",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "metadataAddress": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh"
+          }
+        },
+        {
+          "extension": "permanentDelegate",
+          "state": {
+            "delegate": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC"
+          }
+        },
+        {
+          "extension": "defaultAccountState",
+          "state": {
+            "accountState": "initialized"
+          }
+        },
+        {
+          "extension": "scaledUiAmountConfig",
+          "state": {
+            "authority": "S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS",
+            "multiplier": "1.001701196801074",
+            "newMultiplier": "1.0028200945446666",
+            "newMultiplierEffectiveTimestamp": "1796175000"
+          }
+        },
+        {
+          "extension": "pausableConfig",
+          "state": {
+            "authority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+            "paused": false
+          }
+        },
+        {
+          "extension": "confidentialTransferMint",
+          "state": {
+            "auditorElgamalPubkey": null,
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "autoApproveNewAccounts": false
+          }
+        },
+        {
+          "extension": "transferHook",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "programId": null
+          }
+        },
+        {
+          "extension": "tokenMetadata",
+          "state": {
+            "additionalMetadata": [],
+            "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+            "name": "NVIDIA xStock",
+            "symbol": "NVDAx",
+            "updateAuthority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "uri": "https://xstocks-metadata.backed.fi/tokens/Solana/NVDAx/metadata.json"
+          }
+        }
+      ],
+      "freezeAuthority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+      "price": "140.322108779398836",
+      "priceAgeSeconds": 1206,
+      "ltvPct": 55,
+      "liquidationPct": 65,
+      "depositCap": "1800000000000",
+      "deposited": "1183161007750",
+      "blockers": [
+        "the price is 20 minutes old"
+      ]
+    },
+    {
+      "routeId": "kamino:solana:5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua:5iTiczqgUegqA3PpoNpotizMbY9n1sRWr3oL6igKvWuf:97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+      "state": "VERIFIED_READ",
+      "symbol": "TSLAx",
+      "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "reserve": "5iTiczqgUegqA3PpoNpotizMbY9n1sRWr3oL6igKvWuf",
+      "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        {
+          "extension": "metadataPointer",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "metadataAddress": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB"
+          }
+        },
+        {
+          "extension": "permanentDelegate",
+          "state": {
+            "delegate": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC"
+          }
+        },
+        {
+          "extension": "defaultAccountState",
+          "state": {
+            "accountState": "initialized"
+          }
+        },
+        {
+          "extension": "scaledUiAmountConfig",
+          "state": {
+            "authority": "S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS",
+            "multiplier": "1",
+            "newMultiplier": "1",
+            "newMultiplierEffectiveTimestamp": "0"
+          }
+        },
+        {
+          "extension": "pausableConfig",
+          "state": {
+            "authority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+            "paused": false
+          }
+        },
+        {
+          "extension": "confidentialTransferMint",
+          "state": {
+            "auditorElgamalPubkey": null,
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "autoApproveNewAccounts": false
+          }
+        },
+        {
+          "extension": "transferHook",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "programId": null
+          }
+        },
+        {
+          "extension": "tokenMetadata",
+          "state": {
+            "additionalMetadata": [],
+            "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+            "name": "Tesla xStock",
+            "symbol": "TSLAx",
+            "updateAuthority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "uri": "https://xstocks-metadata.backed.fi/tokens/Solana/TSLAx/metadata.json"
+          }
+        }
+      ],
+      "freezeAuthority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+      "price": "394.15",
+      "priceAgeSeconds": 2976,
+      "ltvPct": 55,
+      "liquidationPct": 65,
+      "depositCap": "2000000000000",
+      "deposited": "610337663472",
+      "blockers": [
+        "the price is 50 minutes old"
+      ]
+    },
+    {
+      "routeId": "kamino:solana:5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua:CKJbqakbPGyhziowm19LPYz636UszuezfkitmpRtcLSH:97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+      "state": "VERIFIED_READ",
+      "symbol": "AAPLx",
+      "mint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+      "reserve": "CKJbqakbPGyhziowm19LPYz636UszuezfkitmpRtcLSH",
+      "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        {
+          "extension": "metadataPointer",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "metadataAddress": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp"
+          }
+        },
+        {
+          "extension": "permanentDelegate",
+          "state": {
+            "delegate": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC"
+          }
+        },
+        {
+          "extension": "defaultAccountState",
+          "state": {
+            "accountState": "initialized"
+          }
+        },
+        {
+          "extension": "scaledUiAmountConfig",
+          "state": {
+            "authority": "S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS",
+            "multiplier": "1.0032690125398187",
+            "newMultiplier": "1.0038023030588032",
+            "newMultiplierEffectiveTimestamp": "1794447000"
+          }
+        },
+        {
+          "extension": "pausableConfig",
+          "state": {
+            "authority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+            "paused": false
+          }
+        },
+        {
+          "extension": "confidentialTransferMint",
+          "state": {
+            "auditorElgamalPubkey": null,
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "autoApproveNewAccounts": false
+          }
+        },
+        {
+          "extension": "transferHook",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "programId": null
+          }
+        },
+        {
+          "extension": "tokenMetadata",
+          "state": {
+            "additionalMetadata": [],
+            "mint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+            "name": "Apple xStock",
+            "symbol": "AAPLx",
+            "updateAuthority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "uri": "https://xstocks-metadata.backed.fi/tokens/Solana/AAPLx/metadata.json"
+          }
+        }
+      ],
+      "freezeAuthority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+      "price": "343.722611989834803",
+      "priceAgeSeconds": 2976,
+      "ltvPct": 40,
+      "liquidationPct": 50,
+      "depositCap": "200000000000",
+      "deposited": "57005011062",
+      "blockers": [
+        "the price is 50 minutes old"
+      ]
+    },
+    {
+      "routeId": "kamino:solana:5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua:4wg6rEkGgHaEuxMduP46C1xFZ24Lnp5YgdNkZAHxFzsN:97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+      "state": "VERIFIED_READ",
+      "symbol": "GOOGLx",
+      "mint": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
+      "reserve": "4wg6rEkGgHaEuxMduP46C1xFZ24Lnp5YgdNkZAHxFzsN",
+      "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        {
+          "extension": "metadataPointer",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "metadataAddress": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN"
+          }
+        },
+        {
+          "extension": "permanentDelegate",
+          "state": {
+            "delegate": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC"
+          }
+        },
+        {
+          "extension": "defaultAccountState",
+          "state": {
+            "accountState": "initialized"
+          }
+        },
+        {
+          "extension": "scaledUiAmountConfig",
+          "state": {
+            "authority": "S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS",
+            "multiplier": "1.0023772500603487",
+            "newMultiplier": "1.0029181453141018",
+            "newMultiplierEffectiveTimestamp": "1796434200"
+          }
+        },
+        {
+          "extension": "pausableConfig",
+          "state": {
+            "authority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+            "paused": false
+          }
+        },
+        {
+          "extension": "confidentialTransferMint",
+          "state": {
+            "auditorElgamalPubkey": null,
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "autoApproveNewAccounts": false
+          }
+        },
+        {
+          "extension": "transferHook",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "programId": null
+          }
+        },
+        {
+          "extension": "tokenMetadata",
+          "state": {
+            "additionalMetadata": [],
+            "mint": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
+            "name": "Alphabet xStock",
+            "symbol": "GOOGLx",
+            "updateAuthority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "uri": "https://xstocks-metadata.backed.fi/tokens/Solana/GOOGLx/metadata.json"
+          }
+        }
+      ],
+      "freezeAuthority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+      "price": "290.079029759924234",
+      "priceAgeSeconds": 1206,
+      "ltvPct": 60,
+      "liquidationPct": 70,
+      "depositCap": "2400000000000",
+      "deposited": "564192491072",
+      "blockers": [
+        "the price is 20 minutes old"
+      ]
+    },
+    {
+      "routeId": "kamino:solana:5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua:4UBJu5Xp1aziV9frBQBhc1RnKrgXHAWHYejQytkYr8gq:97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+      "state": "VERIFIED_READ",
+      "symbol": "HOODx",
+      "mint": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
+      "reserve": "4UBJu5Xp1aziV9frBQBhc1RnKrgXHAWHYejQytkYr8gq",
+      "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        {
+          "extension": "metadataPointer",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "metadataAddress": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg"
+          }
+        },
+        {
+          "extension": "permanentDelegate",
+          "state": {
+            "delegate": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC"
+          }
+        },
+        {
+          "extension": "defaultAccountState",
+          "state": {
+            "accountState": "initialized"
+          }
+        },
+        {
+          "extension": "scaledUiAmountConfig",
+          "state": {
+            "authority": "S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS",
+            "multiplier": "1",
+            "newMultiplier": "1",
+            "newMultiplierEffectiveTimestamp": "0"
+          }
+        },
+        {
+          "extension": "pausableConfig",
+          "state": {
+            "authority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+            "paused": false
+          }
+        },
+        {
+          "extension": "confidentialTransferMint",
+          "state": {
+            "auditorElgamalPubkey": null,
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "autoApproveNewAccounts": false
+          }
+        },
+        {
+          "extension": "transferHook",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "programId": null
+          }
+        },
+        {
+          "extension": "tokenMetadata",
+          "state": {
+            "additionalMetadata": [],
+            "mint": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
+            "name": "Robinhood xStock",
+            "symbol": "HOODx",
+            "updateAuthority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "uri": "https://xstocks-metadata.backed.fi/tokens/Solana/HOODx/metadata.json"
+          }
+        }
+      ],
+      "freezeAuthority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+      "price": "75.7275",
+      "priceAgeSeconds": 1206,
+      "ltvPct": 30,
+      "liquidationPct": 40,
+      "depositCap": "1200000000000",
+      "deposited": "347012473496",
+      "blockers": [
+        "the price is 20 minutes old"
+      ]
+    },
+    {
+      "routeId": "kamino:solana:5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua:57qagnQFuWw1seEqi6Z5JBvkm5xH5svdmq9dtqxG1rYy:97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+      "state": "VERIFIED_READ",
+      "symbol": "CRCLx",
+      "mint": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1",
+      "reserve": "57qagnQFuWw1seEqi6Z5JBvkm5xH5svdmq9dtqxG1rYy",
+      "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        {
+          "extension": "metadataPointer",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "metadataAddress": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1"
+          }
+        },
+        {
+          "extension": "permanentDelegate",
+          "state": {
+            "delegate": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC"
+          }
+        },
+        {
+          "extension": "defaultAccountState",
+          "state": {
+            "accountState": "initialized"
+          }
+        },
+        {
+          "extension": "scaledUiAmountConfig",
+          "state": {
+            "authority": "S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS",
+            "multiplier": "1",
+            "newMultiplier": "1",
+            "newMultiplierEffectiveTimestamp": "0"
+          }
+        },
+        {
+          "extension": "pausableConfig",
+          "state": {
+            "authority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+            "paused": false
+          }
+        },
+        {
+          "extension": "confidentialTransferMint",
+          "state": {
+            "auditorElgamalPubkey": null,
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "autoApproveNewAccounts": false
+          }
+        },
+        {
+          "extension": "transferHook",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "programId": null
+          }
+        },
+        {
+          "extension": "tokenMetadata",
+          "state": {
+            "additionalMetadata": [],
+            "mint": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1",
+            "name": "Circle xStock",
+            "symbol": "CRCLx",
+            "updateAuthority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "uri": "https://xstocks-metadata.backed.fi/tokens/Solana/CRCLx/metadata.json"
+          }
+        }
+      ],
+      "freezeAuthority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+      "price": "46.805",
+      "priceAgeSeconds": 1206,
+      "ltvPct": 30,
+      "liquidationPct": 40,
+      "depositCap": "5000000000000",
+      "deposited": "4796621229747",
+      "blockers": [
+        "the price is 20 minutes old"
+      ]
+    },
+    {
+      "routeId": "kamino:solana:5wJeMrUYECGq41fxRESKALVcHnNX26TAWy4W98yULsua:Cwy2WJoswCMyfPtWTrmiaDLXC3phz3qwr1TaT4kaSAyD:97zoywd8mPZsGTg8q1wdD2Wgkdrs2tqusp1Qqcxbyj7E",
+      "state": "VERIFIED_READ",
+      "symbol": "MSTRx",
+      "mint": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
+      "reserve": "Cwy2WJoswCMyfPtWTrmiaDLXC3phz3qwr1TaT4kaSAyD",
+      "tokenProgram": "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
+      "extensions": [
+        {
+          "extension": "metadataPointer",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "metadataAddress": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ"
+          }
+        },
+        {
+          "extension": "permanentDelegate",
+          "state": {
+            "delegate": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC"
+          }
+        },
+        {
+          "extension": "defaultAccountState",
+          "state": {
+            "accountState": "initialized"
+          }
+        },
+        {
+          "extension": "scaledUiAmountConfig",
+          "state": {
+            "authority": "S7vYFFWH6BjJyEsdrPQpqpYTqLTrPRK6KW3VwsJuRaS",
+            "multiplier": "1",
+            "newMultiplier": "1",
+            "newMultiplierEffectiveTimestamp": "0"
+          }
+        },
+        {
+          "extension": "pausableConfig",
+          "state": {
+            "authority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+            "paused": false
+          }
+        },
+        {
+          "extension": "confidentialTransferMint",
+          "state": {
+            "auditorElgamalPubkey": null,
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "autoApproveNewAccounts": false
+          }
+        },
+        {
+          "extension": "transferHook",
+          "state": {
+            "authority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "programId": null
+          }
+        },
+        {
+          "extension": "tokenMetadata",
+          "state": {
+            "additionalMetadata": [],
+            "mint": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
+            "name": "MicroStrategy xStock",
+            "symbol": "MSTRx",
+            "updateAuthority": "FKyWvdEc677LgDJj7aZaPuq2GAe2RCcdqmk3R2NcoxPC",
+            "uri": "https://xstocks-metadata.backed.fi/tokens/Solana/MSTRx/metadata.json"
+          }
+        }
+      ],
+      "freezeAuthority": "91XxqBuCppj6vL9zTqjB651Fb6GoNgv2NU4o7aAueZ8c",
+      "price": "61.395",
+      "priceAgeSeconds": 1206,
+      "ltvPct": 30,
+      "liquidationPct": 40,
+      "depositCap": "9000000000000",
+      "deposited": "8989941975834",
+      "blockers": [
+        "the price is 20 minutes old"
+      ]
+    }
+  ],
+  "failures": []
+}

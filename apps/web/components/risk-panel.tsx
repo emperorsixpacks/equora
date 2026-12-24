@@ -5,7 +5,7 @@ import { useSession } from "../lib/session";
 type Alert = { severity: "danger" | "caution" | "info"; code: string; title: string; detail: string };
 const TONE = { danger: "bg-danger/10 text-danger", caution: "bg-caution/10 text-caution", info: "bg-ground" };
 
-export function RiskPanel({ owner, verified, version }: { owner: string; verified: boolean; version: string }) {
+export function RiskPanel({ owner, route, verified, version }: { owner: string; route: string; verified: boolean; version: string }) {
   const { openWallets } = useSession();
   const [alerts, setAlerts] = useState<Alert[] | null>(null);
   const [question, setQuestion] = useState("");
@@ -15,16 +15,16 @@ export function RiskPanel({ owner, verified, version }: { owner: string; verifie
   useEffect(() => {
     let current = true;
     // Room to fall has its own panel above.
-    fetch(`/api/risk?owner=${owner}`).then((r) => (r.ok ? r.json() : null)).then((a: Alert[] | null) => current && setAlerts(a && a.filter((x) => x.code !== "price-buffer")), () => current && setAlerts(null));
+    fetch(`/api/risk?route=${encodeURIComponent(route)}&owner=${owner}`).then((r) => (r.ok ? r.json() : null)).then((a: Alert[] | null) => current && setAlerts(a && a.filter((x) => x.code !== "price-buffer")), () => current && setAlerts(null));
     return () => { current = false; };
-  }, [owner, version]);
-  useEffect(() => { setAnswer(null); }, [owner]);
+  }, [owner, route, version]);
+  useEffect(() => { setAnswer(null); }, [owner, route]);
 
   async function ask(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true); setAnswer(null);
     try {
-      const res = await fetch("/api/assistant", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question }) });
+      const res = await fetch("/api/assistant", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ question, route }) });
       const data = await res.json();
       setAnswer(res.ok ? { text: data.answer } : { text: data.error, failed: true });
     } catch { setAnswer({ text: "Could not reach the server.", failed: true }); }

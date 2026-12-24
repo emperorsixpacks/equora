@@ -39,6 +39,9 @@ export interface PositionSnapshot {
   ltv: Raw | null;
   healthFactor: Raw | null;
   liquidatable: boolean | null;
+  collateralDecimals: number;
+  /** B20 only (WAD): share count shown = raw balance x uiMultiplier / 1e18. Settlement and value use raw units. */
+  uiMultiplier: Raw | null;
 }
 
 export interface BorrowQuote {
@@ -67,6 +70,8 @@ export interface UnsignedCall {
 export interface LendingAdapter {
   getMarket(): Promise<MarketSnapshot>;
   getPosition(owner: Address): Promise<PositionSnapshot>;
+  /** Accrued debt only, rounded up. Cheap: used to total the pilot cap across routes. */
+  debtOf(owner: Address): Promise<Raw>;
   quoteBorrow(owner: Address, collateralDelta: Raw, amount: Raw): Promise<BorrowQuote>;
   prepareSupply(owner: Address, amount: Raw): Promise<UnsignedCall[]>;
   prepareBorrow(owner: Address, amount: Raw): Promise<UnsignedCall[]>;

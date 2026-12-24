@@ -16,10 +16,10 @@ type Market = { price: string | null; borrowApy: number; liquidity: string; poli
 const money = (v: number, digits = 2) => v.toLocaleString("en-US", { minimumFractionDigits: digits, maximumFractionDigits: digits });
 
 const HOW = [
-  ["Supply deSPXA on Base", "Your tokenized S&P 500 shares go into Morpho. You keep the exposure."],
+  ["Supply tokenized stocks on Base", "S&P 500 (deSPXA) or Apple (AAPLc) tokens go into Morpho. You keep the exposure."],
   ["Borrow USDC", "Up to 35% of their value, at a variable rate. Repay any time."],
   ["Move it to Stellar", "Circle's bridge burns USDC on Base and mints it on Stellar."],
-  ["Spend, then bring it back", "Pay from your own Stellar wallet. Repay to get all your deSPXA back."],
+  ["Spend, then bring it back", "Pay from your own Stellar wallet. Repay to get all your shares back."],
 ];
 
 export function Login() {
@@ -39,10 +39,10 @@ export function Login() {
       <main className="mx-auto max-w-6xl px-5 pb-16">
         <section className="grid items-center gap-10 py-12 lg:grid-cols-[1.25fr_1fr] lg:py-16">
           <div>
-            <h1 className="rise text-5xl font-light leading-[1.02] tracking-tight sm:text-7xl">Borrow against the S&amp;P&nbsp;500. Spend on Stellar.</h1>
+            <h1 className="rise text-5xl font-light leading-[1.02] tracking-tight sm:text-7xl">Borrow against your stocks. Spend on Stellar.</h1>
             <p className="rise mt-6 max-w-xl text-xl text-muted" style={{ animationDelay: "0.12s" }}>
-              Lock deSPXA on Base and borrow up to {market ? pct(market.policyLtv, 0) : "35%"} of its value in USDC
-              {apy && <>, at <span className="text-ink">{apy}% a year</span> right now</>}. You keep your exposure to the index.
+              Lock tokenized S&amp;P&nbsp;500 or Apple shares on Base and borrow up to {market ? pct(market.policyLtv, 0) : "35%"} of their value in USDC
+              {apy && <>, from <span className="text-ink">{apy}% a year</span> right now</>}. You keep your exposure.
             </p>
             <dl className="rise mt-10 grid max-w-xl grid-cols-3 gap-6" style={{ animationDelay: "0.24s" }}>
               {[
@@ -93,7 +93,7 @@ export function Login() {
             <Orbit base={!!evm} stellar={!!stellar} linked={verified} />
           </div>
           <p className="border-t border-white/10 px-7 py-4 text-sm text-hero-muted sm:px-10">
-            Your collateral stays in Morpho on Base. If deSPXA falls far enough that the loan reaches {market ? pct(market.lltv, 0) : "77%"} of its value, it is sold to repay the loan.
+            Your collateral stays in Morpho on Base. If it falls far enough that the loan reaches its market's limit (62.5% to 77% of its value), it is sold to repay the loan.
           </p>
         </section>
       </main>
