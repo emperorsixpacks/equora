@@ -210,12 +210,12 @@ export function WalletsDialog() {
 }
 
 /** The navigation button: both wallets' status at a glance. */
-export function WalletsButton() {
+export function WalletsButton({ dark = false }: { dark?: boolean }) {
   const s = useSession();
   const dot = (on: boolean) => <span aria-hidden="true" className={`size-2 rounded-full ${on ? "bg-room" : "bg-line"}`} />;
   const label = !s.evm && !s.stellar ? "Connect wallets" : null;
   return (
-    <button type="button" className="btn btn-secondary min-h-10 gap-3 text-sm" onClick={s.openWallets} aria-haspopup="dialog">
+    <button type="button" className={`btn min-h-10 gap-3 text-sm ${dark ? "bg-white text-ink hover:bg-white/90" : "btn-secondary"}`} onClick={s.openWallets} aria-haspopup="dialog">
       {label ?? (
         <>
           <span className="flex items-center gap-1.5">{dot(!!s.evm)}{s.evm ? short(s.evm) : "Base"}</span>

@@ -2,6 +2,7 @@
 import { formatUnits } from "viem";
 import { pricePerToken } from "../../../packages/risk/src/scenario";
 import { pct, usdc } from "../lib/format";
+import { TokenIcon } from "./token";
 
 export type RouteInfo = {
   routeId: string; marketId: string; morpho: string; state: string; note: string | null;
@@ -35,7 +36,7 @@ export function MarketPicker({ rows, selected, onSelect }: { rows: MarketRow[] |
           <button key={r.routeId} type="button" role="radio" aria-checked={on} onClick={() => onSelect(r.routeId)}
             className={`group relative rounded-2xl border p-4 text-left transition-colors ${on ? "border-action bg-surface shadow-[0_0_0_1px_var(--color-action)]" : "border-line bg-surface/60 hover:border-ink/30 hover:bg-surface"}`}>
             <span className="flex items-center justify-between gap-2">
-              <span className="font-display text-lg font-semibold">{r.symbol}</span>
+              <span className="flex items-center gap-2.5"><TokenIcon symbol={r.symbol} exposure={r.exposure} chain="Base" size={30} /><span className="font-display text-lg font-semibold">{r.symbol}</span></span>
               {readOnly
                 ? <span className="rounded-full bg-ground px-2 py-0.5 text-xs font-semibold text-muted">Read only</span>
                 : mine ? <span className="rounded-full bg-action/10 px-2 py-0.5 text-xs font-semibold text-action">Your loan</span>

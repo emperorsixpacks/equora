@@ -1,50 +1,93 @@
-/** The product as one picture: collateral stays on Base, USDC goes to Stellar and comes back. */
-const OUT = "M 120 190 C 200 40, 400 40, 480 190";
-const BACK = "M 480 190 C 400 340, 200 340, 120 190";
+/** The product as one picture: collateral stays on Base or Solana, USDC goes to Stellar and comes back. */
+const BASE = [120, 118] as const;
+const SOLANA = [120, 268] as const;
+const STELLAR = [480, 192] as const;
+// Out along the outer arcs, back along the inner ones. `paint` is the gradient of the chain the path starts or ends on.
+const PATHS = [
+  { d: `M ${BASE} C 220 0, 420 40, ${STELLAR}`, delay: 1.8, paint: "url(#orbit-base)" },
+  { d: `M ${STELLAR} C 380 192, 220 150, ${BASE}`, delay: 5.8, paint: "url(#orbit-base)" },
+  { d: `M ${SOLANA} C 220 230, 380 192, ${STELLAR}`, delay: 3.8, paint: "url(#orbit-sol)" },
+  { d: `M ${STELLAR} C 420 350, 220 380, ${SOLANA}`, delay: 7.8, paint: "url(#orbit-sol)" },
+];
 // Fixed positions, so server and client render the same sky.
-const STARS = [[40, 40], [92, 300], [168, 96], [250, 22], [300, 352], [352, 128], [430, 30], [560, 92], [540, 330], [210, 250], [390, 256], [20, 210]];
+const STARS = [[40, 40], [92, 200], [168, 196], [250, 22], [300, 352], [352, 128], [430, 30], [560, 92], [540, 330], [210, 250], [390, 286], [20, 360], [585, 210], [300, 70]];
 
-export function Orbit({ base, stellar, linked }: { base: boolean; stellar: boolean; linked: boolean }) {
+export function Orbit({ base, solana, stellar, linked }: { base: boolean; solana: boolean; stellar: boolean; linked: boolean }) {
   return (
-    <svg viewBox="0 0 600 380" className="w-full" role="img"
-      aria-label="Your collateral stays locked on Base. Borrowed USDC travels to Stellar to be spent, and comes back to repay the loan.">
-      {STARS.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={i % 3 ? 1.2 : 1.8} className="twinkle fill-hero-muted" style={{ animationDelay: `${(i * 0.37) % 4}s` }} />)}
-      {[OUT, BACK].map((d) => (
-        <path key={d} d={d} pathLength={100} fill="none" strokeWidth={2} strokeDasharray={linked ? undefined : "100"}
-          className={`loop-track transition-colors duration-700 ${linked ? "stroke-hero-accent" : "stroke-hero-muted/40"}`} />
+    <svg viewBox="0 0 600 395" className="w-full overflow-visible" role="img"
+      aria-label="Your collateral stays locked on Base or Solana. Borrowed USDC travels to Stellar to be spent, and comes back to repay the loan.">
+      <defs>
+        <linearGradient id="orbit-base" gradientUnits="userSpaceOnUse" x1={BASE[0]} y1={BASE[1]} x2={STELLAR[0]} y2={STELLAR[1]}>
+          <stop offset="0" stopColor="#3d7bff" /><stop offset="1" stopColor="#ffffff" />
+        </linearGradient>
+        <linearGradient id="orbit-sol" gradientUnits="userSpaceOnUse" x1={SOLANA[0]} y1={SOLANA[1]} x2={STELLAR[0]} y2={STELLAR[1]}>
+          <stop offset="0" stopColor="#9945ff" /><stop offset="0.55" stopColor="#14f195" /><stop offset="1" stopColor="#ffffff" />
+        </linearGradient>
+        <linearGradient id="orbit-fill-base" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#5b8cff" /><stop offset="1" stopColor="#0040d6" /></linearGradient>
+        <linearGradient id="orbit-fill-sol" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#9945ff" /><stop offset="1" stopColor="#14c787" /></linearGradient>
+        <radialGradient id="orbit-glow"><stop offset="0" stopColor="#fff" stopOpacity="0.55" /><stop offset="1" stopColor="#fff" stopOpacity="0" /></radialGradient>
+        <filter id="orbit-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="8" /></filter>
+      </defs>
+
+      {STARS.map(([x, y], i) => <circle key={i} cx={x} cy={y} r={i % 3 ? 1.2 : 1.8} className="twinkle fill-white/70" style={{ animationDelay: `${(i * 0.37) % 4}s` }} />)}
+
+      {/* Faint rails, then a current flowing along them. */}
+      {PATHS.map(({ d, paint }) => (
+        <path key={`rail-${d}`} d={d} pathLength={100} fill="none" strokeWidth={2} stroke={paint}
+          className={`loop-track transition-opacity duration-700 ${linked ? "opacity-70" : "opacity-30"}`} />
       ))}
-      {[OUT, BACK].map((d, i) => (
-        <g key={d} className={`loop-coin ${i ? "loop-coin-back" : ""}`} style={{ offsetPath: `path("${d}")` }}>
-          <circle r={11} className="fill-hero-accent" />
-          <text y={4.5} textAnchor="middle" className="fill-hero font-display text-[13px] font-bold">$</text>
+      {PATHS.map(({ d, paint }, i) => (
+        <path key={`flow-${d}`} d={d} pathLength={100} fill="none" strokeWidth={2.5} stroke={paint} strokeLinecap="round"
+          className="orbit-flow" style={{ animationDelay: `${i * -0.7}s` }} />
+      ))}
+
+      {PATHS.map(({ d, delay }) => (
+        <g key={`coin-${d}`} className="loop-coin" style={{ offsetPath: `path("${d}")`, animationDelay: `${delay}s` }}>
+          <circle r={20} fill="url(#orbit-glow)" />
+          <circle r={10} fill="#fff" />
+          <text y={4.5} textAnchor="middle" fill="#0052ff" className="font-display text-[12px] font-bold">$</text>
         </g>
       ))}
 
-      <Body x={120} on={base} delay={0.9} name="Base" note="collateral stays here">
-        <path d="M -9 -3 v -7 a 9 9 0 0 1 18 0 v 7" fill="none" stroke="currentColor" strokeWidth={4} />
-        <rect x={-14} y={-4} width={28} height={21} rx={4} fill="currentColor" />
+      <Body at={BASE} on={base} delay={0.9} name="Base" note="Morpho collateral" fill="url(#orbit-fill-base)" glow="#2f6bff">
+        <path d="M -8 -3 v -6 a 8 8 0 0 1 16 0 v 6" fill="none" stroke="currentColor" strokeWidth={3.5} />
+        <rect x={-12} y={-4} width={24} height={18} rx={4} fill="currentColor" />
       </Body>
-      <Body x={480} on={stellar} delay={1.1} name="Stellar" note="where you spend">
-        <path d="M 0 -17 L 4.5 -5 L 17 -5 L 7 3 L 11 16 L 0 8 L -11 16 L -7 3 L -17 -5 L -4.5 -5 Z" fill="currentColor" />
+      <Body at={SOLANA} on={solana} delay={1.0} name="Solana" note="Kamino collateral" fill="url(#orbit-fill-sol)" glow="#9945ff">
+        <path d="M -12 -9 h 20 l 4 -4 h -20 z M -12 2 h 20 l 4 -4 h -20 z M -12 13 h 20 l 4 -4 h -20 z" fill="currentColor" />
       </Body>
-      <g className="fill-hero-muted text-[14px]" textAnchor="middle">
-        <text x={300} y={58}>borrowed USDC goes out</text>
-        <text x={300} y={334}>and comes back to repay</text>
+      <Body at={STELLAR} on={stellar} delay={1.1} name="Stellar" note="where you spend" fill="#ffffff" glow="#a6c4ff" ink big>
+        <path d="M 0 -18 L 4.6 -4.6 L 18 0 L 4.6 4.6 L 0 18 L -4.6 4.6 L -18 0 L -4.6 -4.6 Z" fill="currentColor" />
+      </Body>
+
+      <g className="fill-white/55 text-[13px]" textAnchor="middle">
+        <text x={340} y={30}>borrowed USDC goes out</text>
+        <text x={340} y={386}>and comes back to repay</text>
       </g>
     </svg>
   );
 }
 
-function Body({ x, on, delay, name, note, children }: { x: number; on: boolean; delay: number; name: string; note: string; children: React.ReactNode }) {
+function Body({ at: [x, y], on, delay, name, note, fill, glow, ink = false, big = false, children }: {
+  at: readonly [number, number]; on: boolean; delay: number; name: string; note: string; fill: string; glow: string; ink?: boolean; big?: boolean; children: React.ReactNode;
+}) {
+  const r = big ? 44 : 38;
+  // Labels go where no path runs: above the top body, below the others.
+  const ly = y < 150 ? y - r - 32 : y + r + 38;
   return (
     <g>
-      {on && <circle cx={x} cy={190} r={46} fill="none" strokeWidth={2} className="loop-halo stroke-hero-accent" />}
+      <circle cx={x} cy={y} r={r + 6} fill={glow} filter="url(#orbit-blur)" className="orbit-breathe" style={{ animationDelay: `${delay}s` }} />
+      {(on || big) && <circle cx={x} cy={y} r={r} fill="none" strokeWidth={1.5} stroke={glow} className="loop-halo" />}
+      {big && <circle cx={x} cy={y} r={r} fill="none" strokeWidth={1.5} stroke={glow} className="loop-halo" style={{ animationDelay: "1.4s" }} />}
+      {/* A dashed ring turning slowly around each body. */}
+      <circle cx={x} cy={y} r={r + 12} fill="none" stroke="#fff" strokeOpacity={on ? 0.5 : 0.22} strokeWidth={1} strokeDasharray="2 7"
+        className="orbit-spin" style={{ animationDuration: big ? "26s" : "18s" }} />
       <g className="loop-body" style={{ animationDelay: `${delay}s` }}>
-        <circle cx={x} cy={190} r={46} strokeWidth={2} className={`transition-colors duration-500 ${on ? "fill-hero-accent stroke-hero-accent" : "fill-hero-2 stroke-hero-muted/50"}`} />
-        <g transform={`translate(${x} 190)`} className={`transition-colors duration-500 ${on ? "text-hero" : "text-hero-muted"}`}>{children}</g>
+        <circle cx={x} cy={y} r={r} fill={fill} stroke="#fff" strokeOpacity={on ? 0.9 : 0.25} strokeWidth={on ? 2.5 : 1.5} />
+        <g transform={`translate(${x} ${y})`} className={ink ? "text-[#0a1633]" : "text-white"}>{children}</g>
       </g>
-      <text x={x} y={262} textAnchor="middle" className="fill-white font-display text-[20px] font-semibold">{name}</text>
-      <text x={x} y={282} textAnchor="middle" className="fill-hero-muted text-[13px]">{on ? "connected" : note}</text>
+      <text x={x} y={ly} textAnchor="middle" className="fill-white font-display text-[19px] font-semibold">{name}</text>
+      <text x={x} y={ly + 18} textAnchor="middle" className={`text-[13px] ${on ? "fill-[#a6f4cd]" : "fill-white/55"}`}>{on ? "connected" : note}</text>
     </g>
   );
 }

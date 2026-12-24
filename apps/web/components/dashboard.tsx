@@ -11,8 +11,8 @@ import { MarketPicker, type MarketRow } from "./markets";
 import { RiskPanel } from "./risk-panel";
 import { Runway } from "./runway";
 import { Shell } from "./shell";
-import { SolanaMarkets } from "./solana-markets";
 import { Term, TIPS } from "./term";
+import { ChainDot } from "./token";
 import { Ticker } from "./ticker";
 
 type Transfer = { direction: "to_stellar" | "to_base"; state: string; amount: string | null };
@@ -95,7 +95,7 @@ export function Dashboard() {
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="flex items-center gap-2 text-sm text-muted">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 font-medium text-ink">{sym || "…"} → USDC</span>
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 font-medium text-ink"><ChainDot chain="Base" />{sym || "…"} → USDC</span>
             Morpho market on Base
           </p>
           <h1 className="mt-3 text-4xl font-light tracking-tight sm:text-5xl">{evm ? "Your credit line" : "Borrow against tokenized stocks"}</h1>
@@ -127,7 +127,13 @@ export function Dashboard() {
         </div>
         <LoanPanel evm={evm} session={session} verified={verified} market={market} position={position} limit={limit} onDone={done} />
       </div>
-      <SolanaMarkets />
+      <Link href="/solana" className="group mt-12 flex items-center justify-between gap-4 rounded-[2rem] border border-line bg-surface p-6 transition-colors hover:border-ink/30">
+        <span>
+          <span className="flex items-center gap-2 text-sm text-muted"><ChainDot chain="Solana" />Kamino on Solana</span>
+          <span className="mt-1 block font-display text-xl font-medium">Hold xStocks? Borrow against them on Solana.</span>
+        </span>
+        <span aria-hidden="true" className="grid size-10 place-items-center rounded-full bg-ground text-lg transition-transform group-hover:translate-x-1">→</span>
+      </Link>
     </Shell>
   );
 }

@@ -5,6 +5,7 @@ import { usdc } from "../lib/format";
 import { useSession } from "../lib/session";
 import { KaminoActions, type KaminoPosition, type KaminoRouteRow } from "./kamino-actions";
 import { Ticker } from "./ticker";
+import { ChainDot, TokenIcon } from "./token";
 
 type Snapshot = {
   slot: string;
@@ -47,17 +48,17 @@ export function SolanaMarkets() {
   const done = useCallback(async () => { await Promise.all([loadPosition(), loadRows()]); }, [loadPosition, loadRows]);
 
   return (
-    <section className="mt-16 border-t border-line pt-10" aria-labelledby="solana">
+    <section aria-labelledby="solana">
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 font-medium text-ink">
-              <span aria-hidden="true" className="size-2 rounded-full bg-[linear-gradient(135deg,#9945ff,#14f195)]" />xStocks → USDC
+              <ChainDot chain="Solana" />xStocks → USDC
             </span>
             Kamino market on Solana
             <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold">{writable ? "Mainnet pilot" : "Read only"}</span>
           </p>
-          <h2 id="solana" className="mt-3 text-3xl font-light tracking-tight sm:text-4xl">Borrow on Solana</h2>
+          <h1 id="solana" className="mt-3 text-4xl font-light tracking-tight sm:text-5xl">Borrow on Solana</h1>
         </div>
         {pool && (
           <dl className="flex gap-8 text-sm">
@@ -111,7 +112,7 @@ function TokenPicker({ rows, selected, held, badges, onSelect }: { rows: Row[] |
           <button key={r.routeId} type="button" role="radio" aria-checked={on} onClick={() => onSelect(r.routeId)}
             className={`rounded-2xl border p-4 text-left transition-colors ${on ? "border-action bg-surface shadow-[0_0_0_1px_var(--color-action)]" : "border-line bg-surface/60 hover:border-ink/30 hover:bg-surface"}`}>
             <span className="flex items-center justify-between gap-2">
-              <span className="font-display text-lg font-semibold">{r.symbol}</span>
+              <span className="flex items-center gap-2.5"><TokenIcon symbol={r.symbol} exposure={r.exposure} chain="Solana" size={30} /><span className="font-display text-lg font-semibold">{r.symbol}</span></span>
               {mine ? <span className="rounded-full bg-action/10 px-2 py-0.5 text-xs font-semibold text-action">Your loan</span>
                 : badges && r.state !== "ENABLED_WRITE" ? <span className="rounded-full bg-ground px-2 py-0.5 text-xs font-semibold text-muted">Read only</span> : null}
             </span>
