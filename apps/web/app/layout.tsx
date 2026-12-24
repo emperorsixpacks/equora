@@ -1,17 +1,18 @@
 import type { Metadata } from "next";
-import { Schibsted_Grotesk } from "next/font/google";
+import { Funnel_Display, Funnel_Sans } from "next/font/google";
 import { Providers } from "../components/providers";
 import "./globals.css";
 
-const font = Schibsted_Grotesk({ subsets: ["latin"], variable: "--font-schibsted" });
+const body = Funnel_Sans({ subsets: ["latin"], variable: "--font-body" });
+const heading = Funnel_Display({ subsets: ["latin"], variable: "--font-heading" });
 export const metadata: Metadata = {
   title: "Equora",
-  description: "Borrow USDC against tokenized S&P 500 exposure and use it on Stellar.",
+  description: "Borrow against tokenized S&P 500 exposure and use it on Stellar.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={font.variable}>
+    <html lang="en" className={`${body.variable} ${heading.variable}`}>
       <body className="font-sans antialiased"><Providers>{children}</Providers></body>
     </html>
   );

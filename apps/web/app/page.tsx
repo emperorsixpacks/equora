@@ -1,5 +1,5 @@
-import { Dashboard } from "../components/dashboard";
+import { Login } from "../components/login";
 
 export default function Page() {
-  return <Dashboard />;
+  return <Login />;
 }

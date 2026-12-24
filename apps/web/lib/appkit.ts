@@ -20,5 +20,5 @@ export const appKit = createAppKit({
   // Self-custody wallets only: no hosted logins, swaps or card purchases.
   features: { email: false, socials: false, analytics: false, swaps: false, onramp: false },
   themeMode: "light",
-  themeVariables: { "--apkt-accent": "#2436c9", "--apkt-border-radius-master": "1px" },
+  themeVariables: { "--apkt-accent": "#0052ff", "--apkt-border-radius-master": "2px" },
 });

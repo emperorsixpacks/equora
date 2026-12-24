@@ -1,18 +1,79 @@
 @import "tailwindcss";
 
 @theme {
-  --color-ground: #eef2f1;
+  --color-ground: #f1f5ff;
   --color-surface: #ffffff;
-  --color-ink: #10231f;
-  --color-muted: #52645f;
-  --color-line: #cbd6d3;
-  --color-action: #2436c9;
-  --color-caution: #a86a10;
-  --color-danger: #b3261e;
-  --font-sans: var(--font-schibsted), ui-sans-serif, sans-serif;
+  --color-ink: #0a1633;
+  --color-muted: #4a5878;
+  --color-line: #d9e1f5;
+  --color-hero: #0052ff;
+  --color-hero-2: #0a42d6;
+  --color-hero-muted: #dfe8ff;
+  --color-hero-accent: #ffffff;
+  --color-action: #0052ff;
+  --color-room: #0f7f57;
+  --color-room-hero: #a6f4cd;
+  --color-caution: #9a5d00;
+  --color-danger: #c2352b;
+  --color-danger-hero: #ffe0db;
+  --font-sans: var(--font-body), ui-sans-serif, sans-serif;
+  --font-display: var(--font-heading), ui-sans-serif, sans-serif;
 }
 
 body { background: var(--color-ground); color: var(--color-ink); font-variant-numeric: tabular-nums; }
+h1, h2, h3 { font-family: var(--font-display); letter-spacing: -0.015em; text-wrap: balance; }
 :focus-visible { outline: 3px solid var(--color-action); outline-offset: 2px; }
+.on-hero :focus-visible { outline-color: var(--color-hero-accent); }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: 0.45; }
+
+@layer components {
+  .btn { display: inline-flex; min-height: 2.75rem; align-items: center; justify-content: center; gap: 0.5rem; border-radius: 999px; padding: 0 1.25rem; font-size: 0.9375rem; font-weight: 600; transition: background-color 0.15s, border-color 0.15s, color 0.15s; }
+  .btn-primary { background: var(--color-action); color: #fff; }
+  .btn-primary:not(:disabled):hover { background: #0041cc; }
+  .btn-secondary { border: 1px solid var(--color-line); background: var(--color-surface); }
+  .btn-secondary:not(:disabled):hover { border-color: var(--color-ink); }
+  .btn-hero { background: var(--color-hero-accent); color: var(--color-hero); }
+  .btn-hero:not(:disabled):hover { background: #e6edff; }
+  .field { margin-top: 0.375rem; min-height: 2.75rem; width: 100%; border: 1px solid var(--color-line); border-radius: 0.75rem; background: var(--color-surface); padding: 0 0.875rem; color: var(--color-ink); }
+  .field:focus { border-color: var(--color-action); outline: none; box-shadow: 0 0 0 3px rgb(0 82 255 / 0.2); }
+}
+
+/* Login: one orchestrated load, then USDC keeps travelling the loop. */
+.loop-track { stroke-dasharray: 100; animation: draw 1.6s cubic-bezier(0.6, 0, 0.2, 1) 0.2s both; }
+.loop-coin { offset-rotate: 0deg; animation: travel 8s cubic-bezier(0.45, 0, 0.55, 1) 1.8s infinite both; }
+.loop-coin-back { animation-delay: 5.8s; }
+.loop-body { transform-box: fill-box; transform-origin: center; animation: pop 0.6s cubic-bezier(0.2, 1.5, 0.4, 1) both; }
+.loop-halo { transform-box: fill-box; transform-origin: center; animation: halo 2.8s ease-out infinite; }
+.twinkle { animation: twinkle 4s ease-in-out infinite both; }
+.rise { animation: rise 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.enter { animation: enter 0.35s ease-out both; }
+
+@keyframes draw { from { stroke-dashoffset: 100; } to { stroke-dashoffset: 0; } }
+@keyframes travel { 0% { offset-distance: 0%; opacity: 0; } 4% { opacity: 1; } 46% { opacity: 1; } 50%, 100% { offset-distance: 100%; opacity: 0; } }
+@keyframes pop { from { transform: scale(0.4); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+@keyframes halo { from { transform: scale(1); opacity: 0.8; } to { transform: scale(1.7); opacity: 0; } }
+@keyframes twinkle { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.9; } }
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes enter { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .loop-track, .loop-body, .rise, .enter { animation: none; }
+  .loop-coin, .loop-halo { display: none; }
+  .twinkle { animation: none; opacity: 0.5; }
+}
+
+.dialog-in { animation: dialog-in 0.28s cubic-bezier(0.2, 0.9, 0.2, 1) both; }
+@keyframes dialog-in { from { opacity: 0; transform: translateY(16px) scale(0.98); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dialog-in { animation: none; } }
+
+/* Loading placeholder: a soft light sweeps across. Tinted from the text colour, so it works on white and on blue. */
+.skeleton {
+  background-color: color-mix(in srgb, currentColor 9%, transparent);
+  background-image: linear-gradient(100deg, transparent 20%, color-mix(in srgb, currentColor 10%, transparent) 50%, transparent 80%);
+  background-size: 200% 100%;
+  background-repeat: no-repeat;
+  animation: shimmer 1.4s ease-in-out infinite;
+}
+@keyframes shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
+@media (prefers-reduced-motion: reduce) { .skeleton { animation: none; background-image: none; } }
