@@ -24,6 +24,14 @@ export const cctp = {
       messageTransmitter: "0x81D40F21F12A8F0E3252Bccb954D722d4c464B64",
       usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
     },
+    solana: {
+      domain: 5,
+      rpc: "https://api.mainnet-beta.solana.com",
+      // CCTP V2 program ids are the same on mainnet and devnet; their state is not.
+      tokenMessengerMinter: "CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe",
+      messageTransmitter: "CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC",
+      usdc: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+    },
     stellar: {
       domain: 27,
       rpc: "https://mainnet.sorobanrpc.com",
@@ -43,6 +51,14 @@ export const cctp = {
       tokenMessenger: "0x8FE6B999Dc680CcFDD5Bf7EB0974218be2542DAA",
       messageTransmitter: "0xE737e5cEBEEBa77EFE34D4aa090756590b1CE275",
       usdc: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    },
+    solana: {
+      domain: 5,
+      rpc: "https://api.devnet.solana.com",
+      // CCTP V2 program ids are the same on mainnet and devnet; their state is not.
+      tokenMessengerMinter: "CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe",
+      messageTransmitter: "CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC",
+      usdc: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU",
     },
     stellar: {
       domain: 27,

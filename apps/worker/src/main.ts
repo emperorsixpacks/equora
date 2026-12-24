@@ -11,6 +11,7 @@ const relayer = evmKey && stellarSecret ? { evmKey: evmKey as `0x${string}`, ste
 const chains = createChains(env, {
   baseRpc: env === "mainnet" ? process.env.BASE_RPC_URL : process.env.BASE_SEPOLIA_RPC_URL,
   stellarRpc: env === "mainnet" ? process.env.STELLAR_RPC_URL : process.env.STELLAR_TESTNET_RPC_URL,
+  solanaRpc: env === "mainnet" ? process.env.SOLANA_RPC_URL : process.env.SOLANA_DEVNET_RPC_URL,
   relayer,
 });
 const store = createStore(process.env.DATABASE_URL);

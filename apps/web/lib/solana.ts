@@ -7,7 +7,7 @@ import { getWallets } from "@wallet-standard/app";
 import type { Wallet, WalletAccount } from "@wallet-standard/base";
 import { StandardConnect, StandardDisconnect, StandardEvents, type StandardConnectFeature, type StandardDisconnectFeature, type StandardEventsFeature } from "@wallet-standard/features";
 import { SolanaSignAndSendTransaction, SolanaSignMessage, SolanaSignTransaction, type SolanaSignAndSendTransactionFeature, type SolanaSignMessageFeature, type SolanaSignTransactionFeature } from "@solana/wallet-standard-features";
-import { getBase58Decoder } from "@solana/kit";
+import { generateKeyPairSigner, getBase58Decoder, getTransactionDecoder, getTransactionEncoder, partiallySignTransaction, type KeyPairSigner } from "@solana/kit";
 
 export const SOLANA_MAINNET = "solana:mainnet";
 const REMEMBER = "equora.solanaWallet";
@@ -95,32 +95,41 @@ const toB64 = (b: Uint8Array) => btoa(String.fromCharCode(...b));
  * what it does first. Prefers the wallet's own send; otherwise signs only and the server relays the exact
  * prepared bytes. Returns the transaction signature (base58).
  */
-export async function signAndSendSolana(name: string, address: string, wireBase64: string): Promise<string> {
+export async function signAndSendSolana(name: string, address: string, wireBase64: string, opts: { chain?: string; coSigners?: KeyPairSigner[] } = {}): Promise<string> {
   const w = find(name);
   if (!w) throw new Error(`${name} is not available in this browser.`);
   const account = w.accounts.find((a) => a.address === address);
   if (!account) throw new Error("Switch your Solana wallet back to the linked account.");
-  const transaction = fromB64(wireBase64);
+  const chain = opts.chain ?? SOLANA_MAINNET;
+  let transaction = fromB64(wireBase64);
+  // Keys this browser just generated (a CCTP event account) sign first; the wallet adds the owner's signature.
+  if (opts.coSigners?.length) {
+    const signed = await partiallySignTransaction(opts.coSigners.map((s) => s.keyPair), getTransactionDecoder().decode(transaction));
+    transaction = new Uint8Array(getTransactionEncoder().encode(signed));
+  }
   if (SolanaSignAndSendTransaction in w.features) {
     const [out] = await (w.features[SolanaSignAndSendTransaction] as SolanaSignAndSendTransactionFeature[typeof SolanaSignAndSendTransaction])
-      .signAndSendTransaction({ account, chain: SOLANA_MAINNET, transaction, options: { preflightCommitment: "confirmed" } });
+      .signAndSendTransaction({ account, chain: chain as typeof SOLANA_MAINNET, transaction, options: { preflightCommitment: "confirmed" } });
     if (!out) throw new Error("The Solana wallet did not sign.");
     return getBase58Decoder().decode(out.signature);
   }
   const [out] = await (w.features[SolanaSignTransaction] as SolanaSignTransactionFeature[typeof SolanaSignTransaction])
-    .signTransaction({ account, chain: SOLANA_MAINNET, transaction });
+    .signTransaction({ account, chain: chain as typeof SOLANA_MAINNET, transaction });
   if (!out) throw new Error("The Solana wallet did not sign.");
-  const res = await fetch("/api/solana/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ transaction: toB64(out.signedTransaction) }) });
+  const res = await fetch("/api/solana/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ transaction: toB64(out.signedTransaction), cluster: chain === SOLANA_MAINNET ? "mainnet" : "devnet" }) });
   const body = await res.json();
   if (!res.ok) throw new Error(body.error ?? "Sending failed.");
   return body.signature as string;
 }
 
 /** Polls until the signature is confirmed or fails, for up to about 90 seconds. */
-export async function waitForSolana(signature: string, onStatus?: (s: string) => void): Promise<"confirmed" | "finalized"> {
+/** A fresh key for a CCTP event account. It lives only in this page and holds no funds. */
+export const newEventAccount = () => generateKeyPairSigner();
+
+export async function waitForSolana(signature: string, onStatus?: (s: string) => void, cluster: "mainnet" | "devnet" = "mainnet"): Promise<"confirmed" | "finalized"> {
   for (let i = 0; i < 45; i++) {
     await new Promise((r) => setTimeout(r, 2000));
-    const res = await fetch(`/api/solana/status?sig=${encodeURIComponent(signature)}`).then((r) => r.json()).catch(() => null);
+    const res = await fetch(`/api/solana/status?sig=${encodeURIComponent(signature)}${cluster === "devnet" ? "&cluster=devnet" : ""}`).then((r) => r.json()).catch(() => null);
     if (!res) continue;
     if (res.status === "failed") throw new Error(`The transaction failed on chain: ${res.error}`);
     if (res.status === "confirmed" || res.status === "finalized") return res.status;

@@ -10,7 +10,7 @@ const COLUMNS: Record<keyof Patch, string> = {
 
 const row = (r: any): Transfer => ({
   id: r.id, env: r.env, direction: r.direction, burnTx: r.burn_tx, baseAddress: r.base_address,
-  stellarAddress: r.stellar_address, state: r.state, nonce: r.nonce, amount: r.amount, fee: r.fee,
+  stellarAddress: r.stellar_address, solanaAddress: r.solana_address ?? null, solanaTokenAccount: r.solana_token_account ?? null, state: r.state, nonce: r.nonce, amount: r.amount, fee: r.fee,
   message: r.message, attestation: r.attestation, mintTx: r.mint_tx, mintSubmittedAt: r.mint_submitted_at,
   error: r.error, attempts: r.attempts,
 });
@@ -35,11 +35,11 @@ export function createStore(connectionString: string, schemaPath = fileURLToPath
     close: () => pool.end(),
 
     /** Registering the same burn twice returns the existing record. */
-    async register(t: { env: Env; direction: Direction; burnTx: string; baseAddress: string; stellarAddress: string }) {
+    async register(t: { env: Env; direction: Direction; burnTx: string; baseAddress: string; stellarAddress: string; solanaAddress?: string | null; solanaTokenAccount?: string | null }) {
       const res = await pool.query(
-        `INSERT INTO transfers (env, direction, burn_tx, base_address, stellar_address) VALUES ($1,$2,$3,$4,$5)
+        `INSERT INTO transfers (env, direction, burn_tx, base_address, stellar_address, solana_address, solana_token_account) VALUES ($1,$2,$3,$4,$5,$6,$7)
          ON CONFLICT (env, burn_tx, base_address, stellar_address) DO UPDATE SET updated_at = now() RETURNING *`,
-        [t.env, t.direction, t.burnTx, t.baseAddress, t.stellarAddress]);
+        [t.env, t.direction, t.burnTx, t.baseAddress, t.stellarAddress, t.solanaAddress ?? null, t.solanaTokenAccount ?? null]);
       return row(res.rows[0]);
     },
 

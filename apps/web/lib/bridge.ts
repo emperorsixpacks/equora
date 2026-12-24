@@ -9,6 +9,7 @@ export const bridgeEnv = process.env.BRIDGE_ENV === "mainnet" ? "mainnet" : "tes
 export const chains = createChains(bridgeEnv, {
   baseRpc: bridgeEnv === "mainnet" ? process.env.BASE_RPC_URL : process.env.BASE_SEPOLIA_RPC_URL,
   stellarRpc: bridgeEnv === "mainnet" ? process.env.STELLAR_RPC_URL : process.env.STELLAR_TESTNET_RPC_URL,
+  solanaRpc: bridgeEnv === "mainnet" ? process.env.SOLANA_RPC_URL : process.env.SOLANA_DEVNET_RPC_URL,
 });
 
 const globals = globalThis as { equoraStore?: Promise<Store> };

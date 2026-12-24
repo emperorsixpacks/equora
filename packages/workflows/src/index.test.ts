@@ -7,7 +7,7 @@ import { advance, MINT_TIMEOUT_MS, validate, type Patch, type Ports, type Transf
 // Real attested messages from the public testnet round trip.
 const evidence = JSON.parse(readFileSync("evidence/testnet-roundtrip.json", "utf8"));
 const { route } = createChains("testnet");
-const owner = { baseAddress: evidence.base, stellarAddress: evidence.stellar } as const;
+const owner = { baseAddress: evidence.base, stellarAddress: evidence.stellar, solanaAddress: null, solanaTokenAccount: null } as const;
 const transfer = (over: Partial<Transfer> = {}): Transfer => ({
   id: "t", env: "testnet", direction: "to_stellar", burnTx: evidence.burnBase, ...owner, state: "BURN_PENDING",
   nonce: null, amount: null, fee: null, message: null, attestation: null, mintTx: null, mintSubmittedAt: null, error: null, attempts: 0, ...over,

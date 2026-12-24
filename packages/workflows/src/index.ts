@@ -1,9 +1,16 @@
 /** CCTP transfer state machine. Pure apart from the ports: it never creates a burn. */
 import { pad, type Hex } from "viem";
 import { assertIntent, decodeBurnMessage, decodeForwardHook, type BurnMessage } from "../../bridge/src/index";
+import { toBytes32 } from "../../bridge/src/solana";
 
 export type Env = "testnet" | "mainnet";
-export type Direction = "to_stellar" | "to_base";
+/** Base <-> Stellar, and Solana <-> Stellar. Equity and debt never move; only native USDC does. */
+export type Direction = "to_stellar" | "to_base" | "sol_to_stellar" | "stellar_to_sol";
+export const fromSolana = (d: Direction) => d === "sol_to_stellar";
+export const toSolana = (d: Direction) => d === "stellar_to_sol";
+/** Which chain the burn happens on, and which chain the mint happens on. */
+export const sourceChain = (d: Direction) => (d === "to_stellar" ? "base" : d === "sol_to_stellar" ? "solana" : "stellar");
+export const destinationChain = (d: Direction) => (d === "to_base" ? "base" : d === "stellar_to_sol" ? "solana" : "stellar");
 export type State =
   | "BURN_PENDING" | "ATTESTATION_PENDING" | "ATTESTED" | "MINT_PENDING"
   | "COMPLETE" | "BURN_FAILED" | "BLOCKED";
@@ -17,6 +24,9 @@ export interface Transfer {
   burnTx: string;
   baseAddress: `0x${string}`;
   stellarAddress: string;
+  /** Solana directions only: the linked wallet, and its USDC token account (the mint recipient to Solana). */
+  solanaAddress: string | null;
+  solanaTokenAccount: string | null;
   state: State;
   nonce: string | null;
   amount: string | null;
@@ -28,7 +38,7 @@ export interface Transfer {
   error: string | null;
   attempts: number;
 }
-export type Patch = Partial<Omit<Transfer, "id" | "env" | "direction" | "burnTx" | "baseAddress" | "stellarAddress" | "attempts">>;
+export type Patch = Partial<Omit<Transfer, "id" | "env" | "direction" | "burnTx" | "baseAddress" | "stellarAddress" | "solanaAddress" | "solanaTokenAccount" | "attempts">>;
 
 export type TxStatus = "pending" | "success" | "failed";
 export interface Attested { message: Hex; attestation: Hex }
@@ -47,12 +57,29 @@ export interface Route {
   baseDomain: number; stellarDomain: number;
   baseMessenger: Hex; baseUsdc: Hex;
   stellarMessenger: Hex; stellarUsdc: Hex; forwarder: Hex;
+  /** Solana: domain 5, TokenMessengerMinterV2 program and native USDC mint, as 32-byte words. */
+  solanaDomain: number; solanaMessenger: Hex; solanaUsdc: Hex;
 }
 
 /** Returns the decoded message only if it pays exactly this transfer's verified wallets. */
-export function validate(t: Pick<Transfer, "direction" | "baseAddress" | "stellarAddress">, message: Hex, r: Route): BurnMessage {
+export function validate(t: Pick<Transfer, "direction" | "baseAddress" | "stellarAddress"> & Partial<Pick<Transfer, "solanaAddress" | "solanaTokenAccount">>, message: Hex, r: Route): BurnMessage {
   const m = decodeBurnMessage(message);
-  if (t.direction === "to_stellar") {
+  if (t.direction === "sol_to_stellar") {
+    if (!t.solanaAddress) throw new Error("no Solana wallet on this transfer");
+    assertIntent(m, {
+      sourceDomain: r.solanaDomain, destinationDomain: r.stellarDomain,
+      sender: r.solanaMessenger, recipient: r.stellarMessenger, burnToken: r.solanaUsdc,
+      mintRecipient: r.forwarder, destinationCaller: r.forwarder, messageSender: toBytes32(t.solanaAddress),
+    });
+    if (decodeForwardHook(m.hookData) !== t.stellarAddress) throw new Error("attested Stellar recipient is a different account");
+  } else if (t.direction === "stellar_to_sol") {
+    if (!t.solanaTokenAccount) throw new Error("no Solana USDC account on this transfer");
+    assertIntent(m, {
+      sourceDomain: r.stellarDomain, destinationDomain: r.solanaDomain,
+      sender: r.stellarMessenger, recipient: r.solanaMessenger, burnToken: r.stellarUsdc,
+      mintRecipient: toBytes32(t.solanaTokenAccount), destinationCaller: pad("0x00"),
+    });
+  } else if (t.direction === "to_stellar") {
     assertIntent(m, {
       sourceDomain: r.baseDomain, destinationDomain: r.stellarDomain,
       sender: r.baseMessenger, recipient: r.stellarMessenger, burnToken: r.baseUsdc,

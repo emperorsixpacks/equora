@@ -1,0 +1,8 @@
+{
+  "observedAt": "2026-12-24T05:58:16.800Z",
+  "network": "solana-mainnet -> stellar-public",
+  "amountRaw": "1000000",
+  "simulated": true,
+  "unitsConsumed": "43098",
+  "transactionBytes": 890
+}

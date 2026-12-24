@@ -1,0 +1,215 @@
+{
+  "observedAt": "2026-12-24T05:54:13.809Z",
+  "mainnet": {
+    "solana": {
+      "domain": 5,
+      "rpc": "https://api.mainnet-beta.solana.com",
+      "tokenMessengerMinter": "CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe",
+      "messageTransmitter": "CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC",
+      "usdc": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+    },
+    "stellarUsdcSac": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75",
+    "accounts": {
+      "tokenMessenger": "AawthJCGRmggpfv9MMWV6Jmo9cue4gL9wUZgRBShg58W",
+      "tokenMinter": "E1bQJ8eMMn3zmeSewW3HQ8zmJr7KR75JonbwAtWx2bux",
+      "localToken": "CRBBbuLCyrkQy4dCTHxqstSmDQv4ajBeUVb9qUdMVaP1",
+      "custody": "6xTBTqJMBr5m7BKqVxmW2x11DfqUwtD3TJsqpxELx72L",
+      "remoteTokenMessenger": "7rFyL6KPFT6DtREZbbtQCYHinYtWCUS6WXqtw5EC3bQF",
+      "senderAuthority": "45hzrGLQ2EGo1Ln7QpXjDwb589GDQ9H2aEXXw6ds6BFE",
+      "tmmEventAuthority": "6TCCnJ9R1m1RXFzyoH7GYH2J6NJDtZaUvfipPuLWxHNd",
+      "messageTransmitter": "W1k5ijkaSTo5iA5zChNpfzcy796fLhkBxfmJuR8W8HU",
+      "mtAuthority": "DsAdX23SVpTPYhKP2ua1mx8gTPqLyzx7a43cyxYjS2up",
+      "mtEventAuthority": "2PcXTomVAbX5Es1NUZUkxwuCm8tvV4NmRk3fmQWFCWoV",
+      "tokenPair": "CmAV9FzBUqM91yXkMpYyquZYm9TDiH5ipx9bULNjRzgb"
+    },
+    "feeRecipient": "4BPnUzFDibVcWQ5zzixGodRUHwqDxHYpUPdPYus3Bn56",
+    "checks": [
+      {
+        "check": "TokenMessengerMinterV2 is a deployed program",
+        "ok": true,
+        "detail": "BPFLoaderUpgradeab1e11111111111111111111111"
+      },
+      {
+        "check": "MessageTransmitterV2 is a deployed program",
+        "ok": true,
+        "detail": "BPFLoaderUpgradeab1e11111111111111111111111"
+      },
+      {
+        "check": "MessageTransmitter state exists",
+        "ok": true,
+        "detail": "W1k5ijkaSTo5iA5zChNpfzcy796fLhkBxfmJuR8W8HU"
+      },
+      {
+        "check": "MessageTransmitter local domain is 5",
+        "ok": true,
+        "detail": "5"
+      },
+      {
+        "check": "MessageTransmitter is not paused",
+        "ok": true,
+        "detail": "false"
+      },
+      {
+        "check": "TokenMinter is not paused",
+        "ok": true,
+        "detail": "false"
+      },
+      {
+        "check": "TokenMessenger fee recipient is readable",
+        "ok": true,
+        "detail": "4BPnUzFDibVcWQ5zzixGodRUHwqDxHYpUPdPYus3Bn56"
+      },
+      {
+        "check": "native USDC is a local token",
+        "ok": true,
+        "detail": "CRBBbuLCyrkQy4dCTHxqstSmDQv4ajBeUVb9qUdMVaP1"
+      },
+      {
+        "check": "Stellar (27) is a remote token messenger",
+        "ok": true,
+        "detail": "27"
+      },
+      {
+        "check": "remote messenger is the Stellar TokenMessengerMinter",
+        "ok": true,
+        "detail": "0x09a3773ffd1ff361f8315d629adf17d3e4730fd00a6900715431ed4b142aded2 vs 0x09a3773ffd1ff361f8315d629adf17d3e4730fd00a6900715431ed4b142aded2"
+      },
+      {
+        "check": "Stellar USDC is paired with Solana native USDC",
+        "ok": true,
+        "detail": "0xadefce59aee52968f76061d494c2525b75659fa4296a65f499ef29e56477e496 -> CRBBbuLCyrkQy4dCTHxqstSmDQv4ajBeUVb9qUdMVaP1"
+      },
+      {
+        "check": "Base names this program as Solana's token messenger",
+        "ok": true,
+        "detail": "0xa65fc81d0fefa8860cb3b83f089b0224be8a6687b7ae49f594c0b9b4d7e93893"
+      },
+      {
+        "check": "Stellar names this program as Solana's token messenger",
+        "ok": true,
+        "detail": "0xa65fc81d0fefa8860cb3b83f089b0224be8a6687b7ae49f594c0b9b4d7e93893"
+      },
+      {
+        "check": "Stellar pairs Solana USDC with Stellar USDC",
+        "ok": true,
+        "detail": "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75"
+      },
+      {
+        "check": "Circle publishes a standard fee 5 -> 27",
+        "ok": true,
+        "detail": "0 bps"
+      },
+      {
+        "check": "Circle publishes a standard fee 27 -> 5",
+        "ok": true,
+        "detail": "0 bps"
+      }
+    ]
+  },
+  "testnet": {
+    "solana": {
+      "domain": 5,
+      "rpc": "https://api.devnet.solana.com",
+      "tokenMessengerMinter": "CCTPV2vPZJS2u2BBsUoscuikbYjnpFmbFsvVuJdgUMQe",
+      "messageTransmitter": "CCTPV2Sm4AdWt5296sk4P66VBZ7bEhcARwFaaS9YPbeC",
+      "usdc": "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU"
+    },
+    "stellarUsdcSac": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+    "accounts": {
+      "tokenMessenger": "AawthJCGRmggpfv9MMWV6Jmo9cue4gL9wUZgRBShg58W",
+      "tokenMinter": "E1bQJ8eMMn3zmeSewW3HQ8zmJr7KR75JonbwAtWx2bux",
+      "localToken": "7MwmWTK2R9Na6rnoSAEt5gytFmSZj9WLVdazvxvru9AU",
+      "custody": "CFUgYpbas5UdJkwwSobYgzhFqFuj6C8MfXwBetE3o4SY",
+      "remoteTokenMessenger": "7rFyL6KPFT6DtREZbbtQCYHinYtWCUS6WXqtw5EC3bQF",
+      "senderAuthority": "45hzrGLQ2EGo1Ln7QpXjDwb589GDQ9H2aEXXw6ds6BFE",
+      "tmmEventAuthority": "6TCCnJ9R1m1RXFzyoH7GYH2J6NJDtZaUvfipPuLWxHNd",
+      "messageTransmitter": "W1k5ijkaSTo5iA5zChNpfzcy796fLhkBxfmJuR8W8HU",
+      "mtAuthority": "DsAdX23SVpTPYhKP2ua1mx8gTPqLyzx7a43cyxYjS2up",
+      "mtEventAuthority": "2PcXTomVAbX5Es1NUZUkxwuCm8tvV4NmRk3fmQWFCWoV",
+      "tokenPair": "H2EBXV1s5PBd94rf5TWaQemMzTMuN2A4LBfMzg532zEb"
+    },
+    "feeRecipient": "AYG63YgrKLbp9B23ntcRemU8kSD7rZ7cNFGDo8DbEfTd",
+    "checks": [
+      {
+        "check": "TokenMessengerMinterV2 is a deployed program",
+        "ok": true,
+        "detail": "BPFLoaderUpgradeab1e11111111111111111111111"
+      },
+      {
+        "check": "MessageTransmitterV2 is a deployed program",
+        "ok": true,
+        "detail": "BPFLoaderUpgradeab1e11111111111111111111111"
+      },
+      {
+        "check": "MessageTransmitter state exists",
+        "ok": true,
+        "detail": "W1k5ijkaSTo5iA5zChNpfzcy796fLhkBxfmJuR8W8HU"
+      },
+      {
+        "check": "MessageTransmitter local domain is 5",
+        "ok": true,
+        "detail": "5"
+      },
+      {
+        "check": "MessageTransmitter is not paused",
+        "ok": true,
+        "detail": "false"
+      },
+      {
+        "check": "TokenMinter is not paused",
+        "ok": true,
+        "detail": "false"
+      },
+      {
+        "check": "TokenMessenger fee recipient is readable",
+        "ok": true,
+        "detail": "AYG63YgrKLbp9B23ntcRemU8kSD7rZ7cNFGDo8DbEfTd"
+      },
+      {
+        "check": "native USDC is a local token",
+        "ok": true,
+        "detail": "7MwmWTK2R9Na6rnoSAEt5gytFmSZj9WLVdazvxvru9AU"
+      },
+      {
+        "check": "Stellar (27) is a remote token messenger",
+        "ok": true,
+        "detail": "27"
+      },
+      {
+        "check": "remote messenger is the Stellar TokenMessengerMinter",
+        "ok": true,
+        "detail": "0xda6f9ee0786c812344d82817ef19b648b4af120f8bd10bf658e6b99eacff24b8 vs 0xda6f9ee0786c812344d82817ef19b648b4af120f8bd10bf658e6b99eacff24b8"
+      },
+      {
+        "check": "Stellar USDC is paired with Solana native USDC",
+        "ok": true,
+        "detail": "0x5045cd5ec0729a768fd5ad02505852df4f028dce830e5ac52209ba48483b2f01 -> 7MwmWTK2R9Na6rnoSAEt5gytFmSZj9WLVdazvxvru9AU"
+      },
+      {
+        "check": "Base names this program as Solana's token messenger",
+        "ok": true,
+        "detail": "0xa65fc81d0fefa8860cb3b83f089b0224be8a6687b7ae49f594c0b9b4d7e93893"
+      },
+      {
+        "check": "Stellar names this program as Solana's token messenger",
+        "ok": true,
+        "detail": "0xa65fc81d0fefa8860cb3b83f089b0224be8a6687b7ae49f594c0b9b4d7e93893"
+      },
+      {
+        "check": "Stellar pairs Solana USDC with Stellar USDC",
+        "ok": true,
+        "detail": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+      },
+      {
+        "check": "Circle publishes a standard fee 5 -> 27",
+        "ok": true,
+        "detail": "0 bps"
+      },
+      {
+        "check": "Circle publishes a standard fee 27 -> 5",
+        "ok": true,
+        "detail": "0 bps"
+      }
+    ]
+  }
+}
