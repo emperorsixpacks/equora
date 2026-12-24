@@ -123,8 +123,54 @@ export function WalletsPanel({ onSignedIn, stacked = false }: { onSignedIn?: () 
           </div>
         )}
       </div>
+      <SolanaRow busy={busy} run={run} />
       <p className="mt-3 min-h-5 text-sm text-danger" role="alert">{error}</p>
     </div>
+  );
+}
+
+const SolanaIcon = <svg viewBox="0 0 24 24" className="size-5 text-ink" aria-hidden="true"><path d="M5 6.5h12.5L19 5H6.5zM5 12.75h12.5L19 11.25H6.5zM6.5 19H19l-1.5-1.5H5z" fill="currentColor" /></svg>;
+
+/** Optional third wallet: links a Solana address to the sign-in, for Kamino xStocks positions. */
+function SolanaRow({ busy, run }: { busy: string | null; run: (name: string, fn: () => Promise<void>) => () => Promise<void> }) {
+  const s = useSession();
+  return (
+    <section aria-label="Solana wallet" className={`mt-3 rounded-2xl border p-4 ${s.solanaLinked ? "border-action/40 bg-action/[0.04]" : "border-line bg-surface"}`}>
+      <div className="flex items-center gap-3">
+        <span className="grid size-10 shrink-0 place-items-center overflow-hidden rounded-full bg-ground">
+          {s.solanaWallet?.icon ? <img src={s.solanaWallet.icon} alt="" className="size-10" /> : SolanaIcon}
+        </span>
+        <div className="min-w-0">
+          <p className="font-semibold">Solana <span className="font-normal text-muted">(optional)</span></p>
+          <p className="text-xs text-muted">Holds xStocks for Kamino</p>
+        </div>
+        <span className={`ml-auto shrink-0 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${s.solanaLinked ? "bg-room/10 text-room" : s.solana ? "bg-caution/10 text-caution" : "bg-ground text-muted"}`}>
+          {s.solanaLinked ? "Linked" : s.solana ? "Not linked" : "Not connected"}
+        </span>
+      </div>
+      {s.solana ? (
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <p className="mr-auto flex items-center gap-1 font-display text-lg">{short(s.solana)}<Copy text={s.solana} /></p>
+          {!s.solanaLinked && (
+            <button type="button" className="btn btn-primary min-h-9 text-sm" disabled={!s.verified || busy !== null} title={s.verified ? undefined : "Sign in with Base and Stellar first"}
+              onClick={run("solana-link", s.linkSolana)}>
+              {busy === "solana-link" ? "Check your wallet…" : s.verified ? "Link to sign-in" : "Sign in first to link"}
+            </button>
+          )}
+          <button type="button" className="btn min-h-9 text-sm text-muted hover:text-danger" disabled={busy !== null} onClick={run("solana-off", s.disconnectSolana)}>Disconnect</button>
+        </div>
+      ) : s.solanaWallets.length ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {s.solanaWallets.map((w) => (
+            <button key={w.name} type="button" className="btn btn-secondary min-h-9 gap-2 text-sm" disabled={busy !== null} onClick={run(`solana:${w.name}`, () => s.connectSolana(w.name))}>
+              <img src={w.icon} alt="" className="size-5 rounded" />{busy === `solana:${w.name}` ? `Waiting for ${w.name}…` : w.name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p className="mt-3 text-sm text-muted">No Solana wallet found in this browser. Phantom, Solflare and Backpack work.</p>
+      )}
+    </section>
   );
 }
 
@@ -174,6 +220,7 @@ export function WalletsButton() {
         <>
           <span className="flex items-center gap-1.5">{dot(!!s.evm)}{s.evm ? short(s.evm) : "Base"}</span>
           <span className="flex items-center gap-1.5">{dot(!!s.stellar)}{s.stellar ? short(s.stellar) : "Stellar"}</span>
+          {s.solana && <span className="hidden items-center gap-1.5 sm:flex">{dot(s.solanaLinked)}{short(s.solana)}</span>}
         </>
       )}
       {s.evm && s.stellar && !s.verified && <span className="rounded-full bg-action px-2 py-0.5 text-xs text-white">Sign in</span>}

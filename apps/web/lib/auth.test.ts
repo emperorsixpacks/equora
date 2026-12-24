@@ -51,3 +51,53 @@ describe("write gate", () => {
     expect(writeGate(evm.address, { MAINNET_WRITE_ENABLED: "true", PILOT_BASE_ADDRESS: evm.address })).toBeNull();
   });
 });
+
+describe("Solana link", async () => {
+  const { generateKeyPairSync, sign } = await import("node:crypto");
+  const { getAddressDecoder } = await import("@solana/kit");
+  const { verifySolanaMessage } = await import("./auth");
+  const solanaKey = () => {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const raw = publicKey.export({ format: "der", type: "spki" }).subarray(-32);
+    return { address: getAddressDecoder().decode(raw) as string, sign: (m: string) => new Uint8Array(sign(null, Buffer.from(m, "utf8"), privateKey)) };
+  };
+  const ORIGIN = "http://localhost:3000";
+  async function signedIn(auth: ReturnType<typeof createAuth>) {
+    return auth.session(await auth.verify(...(await signed(auth))))!;
+  }
+
+  it("verifies a plain Ed25519 signature over the message bytes, and nothing else", () => {
+    const k = solanaKey();
+    expect(verifySolanaMessage(k.address, "hello", k.sign("hello"))).toBe(true);
+    expect(verifySolanaMessage(k.address, "hello!", k.sign("hello"))).toBe(false);
+    expect(verifySolanaMessage(solanaKey().address, "hello", k.sign("hello"))).toBe(false);
+    expect(verifySolanaMessage("not-an-address", "hello", k.sign("hello"))).toBe(false);
+    expect(verifySolanaMessage(k.address, "hello", new Uint8Array(10))).toBe(false);
+  });
+
+  it("adds the Solana address to the session for a valid signature, once", async () => {
+    const auth = createAuth();
+    const session = await signedIn(auth);
+    const k = solanaKey();
+    const c = auth.linkChallenge(ORIGIN, session, k.address);
+    expect(c.message).toContain(k.address);
+    expect(c.message).toContain(session.base);
+    const token = auth.linkVerify(c.nonce, k.sign(c.message), session, ORIGIN);
+    expect(auth.session(token)).toMatchObject({ base: session.base, stellar: session.stellar, solana: k.address, exp: session.exp });
+    expect(() => auth.linkVerify(c.nonce, k.sign(c.message), session, ORIGIN)).toThrow(/expired/);
+    expect(auth.session(auth.unlink(auth.session(token)!))!.solana).toBeUndefined();
+  });
+
+  it("rejects another signer, another session and another origin", async () => {
+    const auth = createAuth();
+    const session = await signedIn(auth);
+    const k = solanaKey();
+    let c = auth.linkChallenge(ORIGIN, session, k.address);
+    expect(() => auth.linkVerify(c.nonce, solanaKey().sign(c.message), session, ORIGIN)).toThrow(/does not match/);
+    c = auth.linkChallenge(ORIGIN, session, k.address);
+    expect(() => auth.linkVerify(c.nonce, k.sign(c.message), { ...session, base: privateKeyToAccount(generatePrivateKey()).address }, ORIGIN)).toThrow(/another sign-in/);
+    c = auth.linkChallenge(ORIGIN, session, k.address);
+    expect(() => auth.linkVerify(c.nonce, k.sign(c.message), session, "https://evil.example")).toThrow(/another sign-in/);
+    expect(() => auth.linkChallenge(ORIGIN, session, "0x1234")).toThrow(/invalid Solana/);
+  });
+});

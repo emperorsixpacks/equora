@@ -33,6 +33,9 @@ export const routeInfo = (r: MorphoRoute) => ({
 const globals = globalThis as { equoraAuth?: ReturnType<typeof createAuth> };
 export const auth = (globals.equoraAuth ??= createAuth());
 export const SESSION_COOKIE = "equora_session";
+/** Set-Cookie value for a session token that ends at `exp` (unix seconds). */
+export const sessionCookie = (token: string, exp: number, origin: string) =>
+  `${SESSION_COOKIE}=${token}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${Math.max(0, exp - Math.floor(Date.now() / 1000))}${origin.startsWith("https") ? "; Secure" : ""}`;
 
 export const json = (data: unknown, status = 200) =>
   new Response(JSON.stringify(data, (_, v) => (typeof v === "bigint" ? v.toString() : v)), {

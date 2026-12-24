@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { usdc } from "../lib/format";
+import { useSession } from "../lib/session";
 
 type Row = {
   route: { routeId: string; symbol: string; exposure: string; state: string; note: string | null; reserve: string; market: string };
@@ -12,6 +13,48 @@ type Row = {
     blockers: string[];
   } | null;
 };
+
+type KaminoPosition = {
+  obligation: string | null; slot: string; hasUnsupported: boolean;
+  deposits: { reserve: string; symbol: string; amount: string; valueUsd: string }[];
+  borrows: { reserve: string; symbol: string; amount: string; valueUsd: string }[];
+  loanToValue: string | null; liquidationLtv: string | null; borrowLimitUsd: string | null;
+};
+const dollars = (v: string) => `$${Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const pctOf = (v: string | null) => (v === null ? "n/a" : `${(Number(v) * 100).toFixed(1)}%`);
+
+/** The linked wallet's standard Kamino loan, read from Solana. Shows every asset in it, supported or not. */
+function KaminoPositionCard() {
+  const { solana, solanaLinked } = useSession();
+  const [p, setP] = useState<KaminoPosition | null>(null);
+  const [error, setError] = useState("");
+  useEffect(() => {
+    setP(null); setError("");
+    if (!solanaLinked) return;
+    let current = true;
+    api<KaminoPosition>("/api/kamino/position").then((x) => current && setP(x), (e) => current && setError((e as Error).message));
+    return () => { current = false; };
+  }, [solana, solanaLinked]);
+  if (!solanaLinked) return null;
+  return (
+    <div className="mt-4 rounded-2xl bg-ground p-4 text-sm" aria-live="polite">
+      <p className="font-semibold">Your Kamino position</p>
+      {error ? <p className="mt-1 text-danger">Could not read it: {error}</p>
+        : !p ? <div className="skeleton mt-2 h-10 rounded-xl text-ink" role="status"><span className="sr-only">Reading your Kamino position</span></div>
+        : !p.obligation ? <p className="mt-1 text-muted">No Kamino loan in the xStocks market for this wallet.</p>
+        : (
+          <>
+            <ul className="mt-2 space-y-1">
+              {p.deposits.map((d) => <li key={d.reserve}>Supplied {d.symbol}: {dollars(d.valueUsd)}</li>)}
+              {p.borrows.map((b) => <li key={b.reserve}>Borrowed {b.symbol}: {dollars(b.valueUsd)}</li>)}
+            </ul>
+            <p className="mt-2 text-muted">Loan to value {pctOf(p.loanToValue)}, liquidation at {pctOf(p.liquidationLtv)}. Kamino's own figures, read at slot {p.slot}.</p>
+            {p.hasUnsupported && <p className="mt-2 text-caution">This loan holds assets Equora does not track, so Equora will not add risk to it.</p>}
+          </>
+        )}
+    </div>
+  );
+}
 
 const age = (s: number) => (s < 90 ? `${s}s` : s < 5400 ? `${Math.round(s / 60)} min` : `${Math.round(s / 3600)} h`);
 const room = (raw: string) => (Number(raw) / 1e8).toLocaleString("en-US", { maximumFractionDigits: 0 });
@@ -37,6 +80,7 @@ export function SolanaMarkets() {
         </div>
         <span className="rounded-full bg-ground px-3 py-1 text-xs font-semibold text-muted">Read only</span>
       </div>
+      <KaminoPositionCard />
 
       {error && !rows ? <p className="mt-4 text-sm text-danger">Could not read Kamino: {error}</p>
         : !rows ? <div className="skeleton mt-5 h-48 rounded-2xl text-ink" role="status"><span className="sr-only">Reading Kamino on Solana</span></div>
