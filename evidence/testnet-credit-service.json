@@ -1,0 +1,69 @@
+{
+  "network": "stellar testnet",
+  "ranAt": "2026-12-26T23:46:42.399Z",
+  "contract": "CCAXFSYHBFM6WPPP3CYEUJ5453DY5T3GMWN6AYOKVU7I3LOSCVZD3ZOS",
+  "wasmSha256": "49842bd149e2f610e09daaaa159489563f7a370cd5808068a4b8657cd76a5067",
+  "note": "Owner signs only unsigned XDR returned by the service. Vendors and delegates are fresh testnet keys.",
+  "steps": [
+    {
+      "step": "account confirmed from chain",
+      "contract": "CCAXFSYHBFM6WPPP3CYEUJ5453DY5T3GMWN6AYOKVU7I3LOSCVZD3ZOS",
+      "tx": "bb29f46437c7679d0167253f3f834af146226b108c92ca2d2f65d965b73d1d23"
+    },
+    {
+      "step": "deposit",
+      "tx": "ee05676a8db9c3abd82c76e42bcae03b7a35bfa157c749ec15d4643010896394"
+    },
+    {
+      "step": "grant active",
+      "grantId": 1,
+      "tx": "7b352beb9f710ab65007cf78a0fc4c08e98bb87be4b778d13f4915ed7a2b8997"
+    },
+    {
+      "step": "delegated payment, no owner signature",
+      "tx": "5b40d5bdd797882d4a20d2812ecbd169e0f19bbac16aed769b8935e4415f7165",
+      "status": "confirmed"
+    },
+    {
+      "step": "replayed request returns the first receipt",
+      "id": "e3a01fb3-a2e9-4c01-81fe-eb2078bfb0e5"
+    },
+    {
+      "step": "refused: over per-payment cap",
+      "reason": "PER_PAYMENT_LIMIT"
+    },
+    {
+      "step": "refused: vendor not on the grant",
+      "reason": "RECIPIENT_NOT_ALLOWED"
+    },
+    {
+      "step": "refused: over period cap",
+      "reason": "PERIOD_LIMIT"
+    },
+    {
+      "step": "refused: kill switch off",
+      "reason": "DELEGATE_PAYMENTS_DISABLED"
+    },
+    {
+      "step": "grant revoked",
+      "tx": "78d9f0e218fa06913a655af71fae7fa6ad48eafc67adcacc2e1c370d939e8909"
+    },
+    {
+      "step": "refused after revoke",
+      "reason": "GRANT_REVOKED"
+    },
+    {
+      "step": "account read back",
+      "balance": "2",
+      "windowSpent": "1",
+      "grants": [
+        "revoked"
+      ],
+      "receipts": 6
+    },
+    {
+      "step": "owner withdrawal",
+      "tx": "1e84742966be54b7f72785ceff55e871ebf95daefc1a4fbe9261fc63fd62d408"
+    }
+  ]
+}

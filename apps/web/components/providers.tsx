@@ -4,6 +4,7 @@ import { useState, type ReactNode } from "react";
 import { WagmiProvider } from "wagmi";
 import { wagmiAdapter } from "../lib/appkit";
 import { SessionProvider } from "../lib/session";
+import { StellarWalletProvider } from "../lib/stellar-wallet";
 import { WalletsDialog } from "./wallets";
 
 export function Providers({ children }: { children: ReactNode }) {
@@ -11,7 +12,9 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <WagmiProvider config={wagmiAdapter.wagmiConfig}>
       <QueryClientProvider client={queries}>
-        <SessionProvider>{children}<WalletsDialog /></SessionProvider>
+        <StellarWalletProvider>
+          <SessionProvider>{children}<WalletsDialog /></SessionProvider>
+        </StellarWalletProvider>
       </QueryClientProvider>
     </WagmiProvider>
   );

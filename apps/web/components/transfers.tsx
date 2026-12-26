@@ -37,7 +37,7 @@ const STATUS: Record<string, string> = {
 
 export function Transfers() {
   const [net, setNet] = useState<Net | null>(null);
-  const { session: user, openWallets, solana, solanaWallet, solanaLinked } = useSession();
+  const { session: user, openWallets, solana, solanaWallet, solanaLinked, signStellarTx } = useSession();
   const [solAccount, setSolAccount] = useState<{ address: string; exists: boolean; balance: string } | null>(null);
   const [list, setList] = useState<Transfer[]>([]);
   const [direction, setDirection] = useState<Direction>("to_stellar");
@@ -102,7 +102,7 @@ export function Transfers() {
       for (const step of ["approve", "burn"] as const) {
         const { xdr } = await api<{ xdr: string }>("/api/bridge/burn", { ...body, step });
         say(`${step === "approve" ? "Allow Circle to take the USDC" : `Send USDC to ${ROUTES[direction].to}`}: confirm in your wallet.`);
-        await sendStellar(xdr, user!.stellar, net!, async (hash) => { if (step === "burn") await record(direction, hash); });
+        await sendStellar(xdr, signStellarTx, net!, async (hash) => { if (step === "burn") await record(direction, hash); });
       }
     }
     setAmount("");
@@ -118,7 +118,7 @@ export function Transfers() {
       const sig = await solanaSend(prepared.solana.transaction);
       await report(sig);
       await waitForSolana(sig, undefined, cluster);
-    } else if (prepared.xdr) await sendStellar(prepared.xdr, user!.stellar, net!, report);
+    } else if (prepared.xdr) await sendStellar(prepared.xdr, signStellarTx, net!, report);
     else {
       let reported = Promise.resolve();
       await send(prepared.call!, (hash) => { reported = report(hash); });

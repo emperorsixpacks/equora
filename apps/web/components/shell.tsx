@@ -16,7 +16,7 @@ export function Mark({ className = "", dark = false }: { className?: string; dar
 }
 
 const ITEMS: [string, string, ChainName | null][] = [
-  ["/markets", "Markets", null], ["/dashboard", "Base", "Base"], ["/solana", "Solana", "Solana"], ["/transfers", "Transfers", "Stellar"],
+  ["/markets", "Markets", null], ["/dashboard", "Base", "Base"], ["/solana", "Solana", "Solana"], ["/accounts", "Accounts", "Stellar"], ["/transfers", "Transfers", null],
 ];
 
 /** Floating pill navigation shared by every page. `dark` sits over the landing page's night hero. */

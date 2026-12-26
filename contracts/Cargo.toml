@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["spending-vault"]
+members = ["spending-vault", "credit-account"]
 
 [profile.release]
 opt-level = "z"

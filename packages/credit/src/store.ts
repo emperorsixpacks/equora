@@ -1,0 +1,86 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import pg from "pg";
+
+export type CreditEnv = "testnet" | "mainnet";
+export interface AccountRow { id: string; env: CreditEnv; owner: string; contract: string; name: string; deployTx: string; createdAt: string }
+export interface GrantRow {
+  id: string; accountId: string; label: string; delegate: string; status: "pending" | "active" | "revoked";
+  grantId: number | null; createTx: string | null; revokeTx: string | null; createdAt: string;
+}
+export interface PaymentRow {
+  id: string; accountId: string; grantRow: string; idempotencyKey: string; requestedBy: "owner" | "agent";
+  recipient: string; amount: string; memo: string | null; status: string; reason: string | null;
+  txHash: string | null; sequence: string | null; ledger: number | null; createdAt: string; updatedAt: string;
+}
+
+const account = (r: any): AccountRow => ({ id: r.id, env: r.env, owner: r.owner, contract: r.contract, name: r.name, deployTx: r.deploy_tx, createdAt: r.created_at });
+const grant = (r: any): GrantRow => ({
+  id: r.id, accountId: r.account_id, label: r.label, delegate: r.delegate, status: r.status, grantId: r.grant_id,
+  createTx: r.create_tx, revokeTx: r.revoke_tx, createdAt: r.created_at,
+});
+const payment = (r: any): PaymentRow => ({
+  id: r.id, accountId: r.account_id, grantRow: r.grant_row, idempotencyKey: r.idempotency_key, requestedBy: r.requested_by,
+  recipient: r.recipient, amount: String(r.amount), memo: r.memo, status: r.status, reason: r.reason, txHash: r.tx_hash,
+  sequence: r.sequence === null ? null : String(r.sequence), ledger: r.ledger, createdAt: r.created_at, updatedAt: r.updated_at,
+});
+
+export function createCreditStore(connectionString: string, schemaPath = fileURLToPath(new URL("./schema.sql", import.meta.url))) {
+  const pool = new pg.Pool({ connectionString, max: 5 });
+  const one = async <T>(map: (r: any) => T, sql: string, values: unknown[]) => {
+    const r = (await pool.query(sql, values)).rows[0];
+    return r ? map(r) : null;
+  };
+  const many = async <T>(map: (r: any) => T, sql: string, values: unknown[]) => (await pool.query(sql, values)).rows.map(map);
+
+  return {
+    migrate: async () => { await pool.query(readFileSync(schemaPath, "utf8")); },
+    close: () => pool.end(),
+
+    // ----- Accounts (owner-scoped everywhere) -----
+    addAccount: (a: { env: CreditEnv; owner: string; contract: string; name: string; deployTx: string }) => one(account,
+      `INSERT INTO credit_accounts (env, owner, contract, name, deploy_tx) VALUES ($1,$2,$3,$4,$5)
+       ON CONFLICT (env, contract) DO UPDATE SET name = credit_accounts.name RETURNING *`, [a.env, a.owner, a.contract, a.name, a.deployTx]),
+    accounts: (env: CreditEnv, owner: string) => many(account, "SELECT * FROM credit_accounts WHERE env=$1 AND owner=$2 ORDER BY created_at", [env, owner]),
+    account: (env: CreditEnv, owner: string, id: string) => one(account, "SELECT * FROM credit_accounts WHERE env=$1 AND owner=$2 AND id=$3", [env, owner, id]),
+
+    // ----- Grants -----
+    addPendingGrant: (accountId: string, label: string, delegate: string, sealedSecret: string) => one(grant,
+      "INSERT INTO account_grants (account_id, label, delegate, sealed_secret, status) VALUES ($1,$2,$3,$4,'pending') RETURNING *",
+      [accountId, label, delegate, sealedSecret]),
+    grants: (accountId: string) => many(grant, "SELECT * FROM account_grants WHERE account_id=$1 AND status <> 'pending' ORDER BY grant_id", [accountId]),
+    grant: (accountId: string, id: string) => one(grant, "SELECT * FROM account_grants WHERE account_id=$1 AND id=$2", [accountId, id]),
+    /** The sealed key, for the signer only. */
+    sealedSecret: async (grantRow: string) => (await pool.query("SELECT sealed_secret FROM account_grants WHERE id=$1 AND status='active'", [grantRow])).rows[0]?.sealed_secret as string | undefined,
+    activateGrant: (id: string, grantId: number, tx: string) => one(grant,
+      "UPDATE account_grants SET status='active', grant_id=$2, create_tx=$3 WHERE id=$1 AND status='pending' RETURNING *", [id, grantId, tx]),
+    revokeGrant: (id: string, tx: string) => one(grant, "UPDATE account_grants SET status='revoked', revoke_tx=$2 WHERE id=$1 RETURNING *", [id, tx]),
+
+    // ----- Recipients -----
+    recipients: (env: CreditEnv, owner: string) => many((r) => ({ label: r.label as string, address: r.address as string }),
+      "SELECT label, address FROM recipients WHERE env=$1 AND owner=$2 ORDER BY created_at", [env, owner]),
+    addRecipient: (env: CreditEnv, owner: string, label: string, address: string) => pool.query(
+      "INSERT INTO recipients (env, owner, label, address) VALUES ($1,$2,$3,$4) ON CONFLICT (env, owner, address) DO UPDATE SET label=EXCLUDED.label",
+      [env, owner, label, address]),
+
+    // ----- Payment requests -----
+    /** The same idempotency key returns the first request, whatever else differs. */
+    async addPayment(p: { accountId: string; grantRow: string; key: string; by: "owner" | "agent"; recipient: string; amount: bigint; memo: string | null }) {
+      const inserted = await one(payment,
+        `INSERT INTO payment_requests (account_id, grant_row, idempotency_key, requested_by, recipient, amount, memo, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,'created') ON CONFLICT (account_id, idempotency_key) DO NOTHING RETURNING *`,
+        [p.accountId, p.grantRow, p.key, p.by, p.recipient, p.amount.toString(), p.memo]);
+      if (inserted) return { row: inserted, created: true };
+      return { row: (await one(payment, "SELECT * FROM payment_requests WHERE account_id=$1 AND idempotency_key=$2", [p.accountId, p.key]))!, created: false };
+    },
+    /** Only one caller can move a request from created to signing. */
+    claimPayment: (id: string) => one(payment, "UPDATE payment_requests SET status='signing', updated_at=now() WHERE id=$1 AND status='created' RETURNING *", [id]),
+    setPayment: (id: string, patch: { status: string; reason?: string | null; txHash?: string; sequence?: bigint; ledger?: number | null }) => one(payment,
+      `UPDATE payment_requests SET status=$2, reason=COALESCE($3, reason), tx_hash=COALESCE($4, tx_hash), sequence=COALESCE($5, sequence),
+       ledger=COALESCE($6, ledger), updated_at=now() WHERE id=$1 RETURNING *`,
+      [id, patch.status, patch.reason ?? null, patch.txHash ?? null, patch.sequence?.toString() ?? null, patch.ledger ?? null]),
+    payments: (accountId: string, limit = 50) => many(payment, "SELECT * FROM payment_requests WHERE account_id=$1 ORDER BY created_at DESC LIMIT $2", [accountId, limit]),
+    payment: (accountId: string, id: string) => one(payment, "SELECT * FROM payment_requests WHERE account_id=$1 AND id=$2", [accountId, id]),
+  };
+}
+export type CreditStore = ReturnType<typeof createCreditStore>;

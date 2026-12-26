@@ -1,0 +1,90 @@
+{
+  "observedAt": "2026-12-26T23:35:47.402Z",
+  "network": "stellar-testnet",
+  "contract": "CCUCEFWNVKTHKCCIMPRXTCKRTKYB77WNZG7CBPOU7JYUPFEHO5JILTMY",
+  "wasmSha256": "49842bd149e2f610e09daaaa159489563f7a370cd5808068a4b8657cd76a5067",
+  "owner": "GDDO3UCAX5XUGOAQIZFPG4C3UYIY4WN42J3D6ZYGHUOQ2LBKFMMOCYGT",
+  "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "delegates": {
+    "cloud": "GDUU5V5LY63ORC4VOCFFADBUNUOTE6AOUUXFUYE2RBC5MBRTDPMYFLG2",
+    "research": "GD2JJDO2WX5JUHXSST6TK53ORTJDQS33OGX6GH4KBKULBB3OIUXE4PXH"
+  },
+  "vendors": {
+    "a": "GB3UX5JZZJ4ORLQZ6UFJOKRHGQPZBCAA532MNVKDAYOOGU5EJ2PQFDT2",
+    "b": "GCNEY4QANYYF7P3IMV3FP2VT2NCZOXAJQ6HWQYTT5VLRMQXZLSSPC7SS"
+  },
+  "steps": [
+    {
+      "step": "vendor A trustline",
+      "tx": "9d3f18d1842d1c40fa9b36292bfa07f6edf731e7eb6492220919f89801bf63d0"
+    },
+    {
+      "step": "vendor B trustline",
+      "tx": "f614e85a360a87719e784c37d0c75c174b19af82e1bfa2077cb812a13c404931"
+    },
+    {
+      "step": "buy 6 testnet USDC with XLM",
+      "tx": "6daa11d1042850dea3141d0dfac26d712b28a6dd970425e8d02c4532849ff1ff"
+    },
+    {
+      "step": "upload wasm",
+      "tx": "1469658f4921d904b6a70f7fcedfb334bea7512ef3e15e8f7cf603b2a9cace60"
+    },
+    {
+      "step": "deploy credit account (owner signs)",
+      "tx": "62bb94bff53ca7bdbca9c782848b26d347fe149b76cee0b87de6a52ee7115431"
+    },
+    {
+      "step": "owner deposits 5 USDC",
+      "tx": "f69cc093e88d8bb20a2d6c6ffb370f359c85365bc08624db860a6966428596bf"
+    },
+    {
+      "step": "grant 1: Cloud Expenses",
+      "tx": "310d6d73e5d32654b6313e549309d57d1971a8669f8f789ac3cd7f9a8c07b0d4"
+    },
+    {
+      "step": "grant 2: Research Agent",
+      "tx": "cbe99b38dfe54f300304ef3319c85f9e97e92384d53a9b6656a1af7ba23eab4e"
+    },
+    {
+      "step": "Cloud pays vendor A 1 USDC (no owner signature)",
+      "tx": "5f18f69ad2ce95b1d3b6a22ae71f72dbbf5d5913444f7800ba58815ed2d6b0aa"
+    },
+    {
+      "step": "Cloud pays an unapproved recipient",
+      "refusedWith": "RECIPIENT_NOT_ALLOWED"
+    },
+    {
+      "step": "Cloud pays over its per-payment cap",
+      "refusedWith": "PER_PAYMENT_LIMIT"
+    },
+    {
+      "step": "Replay of the first payment's sequence",
+      "refusedWith": "STALE_SEQUENCE"
+    },
+    {
+      "step": "Cloud pays vendor A 1 USDC more",
+      "tx": "afd2aef388aa5a7c9bcf4b07477d3e521f4c771114169fdb0fc587ea32eefecc"
+    },
+    {
+      "step": "Research pays vendor B 0.5 USDC",
+      "tx": "18b7622aefaabc43519f3cd8257cc590a19cb42abf085b3c2bd6ad3f30036db1"
+    },
+    {
+      "step": "Research over the shared account cap",
+      "refusedWith": "ACCOUNT_PERIOD_LIMIT"
+    },
+    {
+      "step": "owner revokes Cloud Expenses",
+      "tx": "653fabbd26bfa70563c5b1fbc7c6896f9006cd330499aa3c3f7d4cff57953b35"
+    },
+    {
+      "step": "Cloud pays after revocation",
+      "refusedWith": "GRANT_REVOKED"
+    },
+    {
+      "step": "owner withdraws the rest",
+      "tx": "055f734750ff85f33cb181a8a641d8fbe6e88f408d127c0e63b308a66c874529"
+    }
+  ]
+}

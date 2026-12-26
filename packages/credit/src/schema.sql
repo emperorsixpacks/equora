@@ -1,0 +1,59 @@
+-- Equora credit accounts. The chain is the authority for balances, limits and permissions; these rows
+-- index what the owner made, hold each grant's sealed delegate key, and keep payment receipts. Idempotent.
+
+CREATE TABLE IF NOT EXISTS credit_accounts (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  env         text NOT NULL CHECK (env IN ('testnet', 'mainnet')),
+  owner       text NOT NULL,
+  contract    text NOT NULL,
+  name        text NOT NULL,
+  deploy_tx   text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (env, contract)
+);
+CREATE INDEX IF NOT EXISTS credit_accounts_owner ON credit_accounts (env, owner);
+
+CREATE TABLE IF NOT EXISTS account_grants (
+  id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id    uuid NOT NULL REFERENCES credit_accounts (id),
+  label         text NOT NULL,
+  delegate      text NOT NULL UNIQUE,
+  -- AES-256-GCM under SIGNER_ENCRYPTION_KEY. Never returned by any API.
+  sealed_secret text NOT NULL,
+  status        text NOT NULL CHECK (status IN ('pending', 'active', 'revoked')),
+  grant_id      int,
+  create_tx     text,
+  revoke_tx     text,
+  created_at    timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (account_id, grant_id)
+);
+
+CREATE TABLE IF NOT EXISTS recipients (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  env         text NOT NULL,
+  owner       text NOT NULL,
+  label       text NOT NULL,
+  address     text NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (env, owner, address)
+);
+
+CREATE TABLE IF NOT EXISTS payment_requests (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id      uuid NOT NULL REFERENCES credit_accounts (id),
+  grant_row       uuid NOT NULL REFERENCES account_grants (id),
+  idempotency_key text NOT NULL,
+  requested_by    text NOT NULL CHECK (requested_by IN ('owner', 'agent')),
+  recipient       text NOT NULL,
+  amount          numeric(39, 0) NOT NULL CHECK (amount > 0),
+  memo            text,
+  status          text NOT NULL CHECK (status IN ('created', 'refused', 'signing', 'submitted', 'confirmed', 'failed', 'unknown')),
+  reason          text,
+  tx_hash         text,
+  sequence        numeric(20, 0),
+  ledger          int,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (account_id, idempotency_key)
+);
+CREATE INDEX IF NOT EXISTS payment_requests_account ON payment_requests (account_id, created_at DESC);

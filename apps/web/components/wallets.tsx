@@ -76,10 +76,10 @@ export function WalletsPanel({ onSignedIn, stacked = false }: { onSignedIn?: () 
         <Card chain="Stellar" role="Receives the USDC you borrow" connected={!!s.stellar} icon={StellarIcon}>
           {s.stellar ? (
             <>
-              <p className="text-sm text-muted">Varial</p>
+              <p className="text-sm text-muted">{s.stellarKit === "Brim" ? "Connected through Brim" : "Varial"}</p>
               <p className="flex items-center gap-1 font-display text-lg">{short(s.stellar)}<Copy text={s.stellar} /></p>
               {wrongStellar
-                ? <p className="mt-2 rounded-xl bg-caution/10 px-3 py-2 text-sm text-caution">Your wallet is on a test network. Switch it to Mainnet in Varial.</p>
+                ? <p className="mt-2 rounded-xl bg-caution/10 px-3 py-2 text-sm text-caution">Your wallet is on a test network. Switch it to Mainnet in your wallet.</p>
                 : <p className="mt-1 text-xs text-muted">Stellar mainnet</p>}
               <div className="mt-auto flex gap-2 pt-4">
                 <button type="button" className="btn btn-secondary min-h-9 flex-1 text-sm" disabled={busy !== null} onClick={run("stellar", s.connectStellar)}>Change</button>
@@ -88,9 +88,9 @@ export function WalletsPanel({ onSignedIn, stacked = false }: { onSignedIn?: () 
             </>
           ) : (
             <>
-              <p className="mb-4 text-sm text-muted">Uses the Varial browser extension (formerly Freighter).</p>
+              <p className="mb-4 text-sm text-muted">{s.stellarKit === "Brim" ? "Varial (formerly Freighter), LOBSTR, xBull, Albedo, Rabet, Hana or any WalletConnect wallet." : "Uses the Varial browser extension (formerly Freighter)."}</p>
               <button type="button" className={`btn mt-auto w-full ${s.evm ? "btn-primary" : "btn-secondary"}`} disabled={busy !== null} onClick={run("stellar", s.connectStellar)}>
-                {busy === "stellar" ? "Waiting for Varial…" : "Connect Stellar wallet"}
+                {busy === "stellar" && s.stellarKit !== "Brim" ? "Waiting for Varial…" : "Connect Stellar wallet"}
               </button>
             </>
           )}

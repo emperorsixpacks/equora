@@ -1,0 +1,296 @@
+/**
+ * Equora credit accounts on Stellar: unsigned owner transactions, chain reads, and the constrained
+ * delegate signer. The chain is the authority for balances and permissions; nothing here trusts the
+ * database for either. Owner operations are only ever prepared for the owner's wallet to sign. The
+ * signer signs exactly one kind of operation: `delegate_pay` on a known account, as built here.
+ */
+import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
+import {
+  Account, Address, Asset, Contract, Keypair, Operation, StrKey, TransactionBuilder, nativeToScVal, rpc, scValToNative, xdr,
+  type Transaction,
+} from "@stellar/stellar-sdk";
+
+export const USDC_DECIMALS = 7;
+const UNIT = 10n ** BigInt(USDC_DECIMALS);
+
+export interface CreditNetwork {
+  name: "testnet" | "mainnet";
+  rpcUrl: string;
+  passphrase: string;
+  /** Native USDC's Stellar Asset Contract on this network. */
+  usdc: string;
+  usdcIssuer: string;
+  /** sha256 of the audited credit-account Wasm, already uploaded to this network. */
+  wasmHash: string;
+}
+
+/** Contract error codes, as the app names them. */
+export const CONTRACT_ERRORS: Record<number, string> = {
+  1: "INVALID_AMOUNT", 2: "INVALID_POLICY", 3: "ACCOUNT_PAUSED", 4: "GRANT_NOT_FOUND", 5: "GRANT_REVOKED",
+  6: "GRANT_NOT_YET_VALID", 7: "GRANT_EXPIRED", 8: "STALE_POLICY", 9: "STALE_SEQUENCE", 10: "REQUEST_EXPIRED",
+  11: "RECIPIENT_NOT_ALLOWED", 12: "PER_PAYMENT_LIMIT", 13: "PERIOD_LIMIT", 14: "LIFETIME_LIMIT",
+  15: "ACCOUNT_PERIOD_LIMIT", 16: "PROTECTED_BALANCE", 17: "INSUFFICIENT_FUNDS", 18: "TOO_MANY_GRANTS",
+  19: "OVERFLOW", 20: "ARCHIVED_STATE",
+};
+
+export class CreditError extends Error {
+  constructor(public code: string, message: string) { super(message); }
+}
+
+// ----- Amounts -----
+
+/** Strict decimal USDC to raw 7-decimal units. Rejects signs, exponents, extra digits and empty input. */
+export function toRaw(amount: string): bigint {
+  const m = /^(\d{1,12})(?:\.(\d{1,7}))?$/.exec(amount.trim());
+  if (!m) throw new CreditError("INVALID_AMOUNT", "Enter an amount like 2 or 2.5, with at most 7 decimals.");
+  return BigInt(m[1]!) * UNIT + BigInt((m[2] ?? "").padEnd(USDC_DECIMALS, "0"));
+}
+export function fromRaw(raw: bigint | string | number): string {
+  const v = BigInt(raw);
+  const neg = v < 0n;
+  const a = neg ? -v : v;
+  const frac = (a % UNIT).toString().padStart(USDC_DECIMALS, "0").replace(/0+$/, "");
+  return `${neg ? "-" : ""}${a / UNIT}${frac ? `.${frac}` : ""}`;
+}
+
+// ----- Delegate key custody -----
+
+/** AES-256-GCM with a server-only key. The plaintext secret exists only inside `sign`. */
+export function sealSecret(secret: string, key: Buffer): string {
+  const iv = randomBytes(12);
+  const c = createCipheriv("aes-256-gcm", key, iv);
+  const body = Buffer.concat([c.update(secret, "utf8"), c.final()]);
+  return [iv, c.getAuthTag(), body].map((b) => b.toString("base64")).join(".");
+}
+export function openSecret(sealed: string, key: Buffer): string {
+  const [iv, tag, body] = sealed.split(".").map((p) => Buffer.from(p, "base64"));
+  const d = createDecipheriv("aes-256-gcm", key, iv!);
+  d.setAuthTag(tag!);
+  return Buffer.concat([d.update(body!), d.final()]).toString("utf8");
+}
+export function signerKey(env: Record<string, string | undefined>): Buffer {
+  const raw = env.SIGNER_ENCRYPTION_KEY;
+  const key = raw ? Buffer.from(raw, "base64") : null;
+  if (!key || key.length !== 32) throw new CreditError("SIGNER_UNAVAILABLE", "The payment signer is not configured (SIGNER_ENCRYPTION_KEY).");
+  return key;
+}
+
+// ----- ScVal helpers -----
+
+const addr = (a: string) => new Address(a).toScVal();
+const i128 = (v: bigint) => nativeToScVal(v, { type: "i128" });
+const u64 = (v: bigint) => nativeToScVal(v, { type: "u64" });
+const u32 = (v: number) => nativeToScVal(v, { type: "u32" });
+const opt = (v: xdr.ScVal | null) => v ?? xdr.ScVal.scvVoid();
+const bytes32 = (hex: string) => {
+  if (!/^[0-9a-f]{64}$/.test(hex)) throw new CreditError("INVALID_REFERENCE", "reference must be 32 bytes of hex");
+  return xdr.ScVal.scvBytes(Buffer.from(hex, "hex"));
+};
+/** A request id or reference as the 32-byte digest the contract records. Never the text itself. */
+export const digest = (text: string) => createHash("sha256").update(text).digest("hex");
+
+export interface GrantTerms {
+  maxPerPayment: bigint;
+  periodCap: bigint;
+  lifetimeCap: bigint | null;
+  validUntil: bigint;
+  recipients: string[];
+}
+function termsVal(t: GrantTerms) {
+  // Struct fields in the contract's (alphabetical) order.
+  return xdr.ScVal.scvMap([
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("lifetime_cap"), val: opt(t.lifetimeCap === null ? null : i128(t.lifetimeCap)) }),
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("max_per_payment"), val: i128(t.maxPerPayment) }),
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("period_cap"), val: i128(t.periodCap) }),
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("recipients"), val: xdr.ScVal.scvVec(t.recipients.map(addr)) }),
+    new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("valid_until"), val: u64(t.validUntil) }),
+  ]);
+}
+
+export function validAccount(a: unknown): a is string {
+  return typeof a === "string" && StrKey.isValidEd25519PublicKey(a);
+}
+export function validContract(a: unknown): a is string {
+  return typeof a === "string" && StrKey.isValidContract(a);
+}
+
+// ----- Views -----
+
+export interface AccountView {
+  owner: string; token: string; balance: bigint; spendable: bigint;
+  policy: { revision: number; paused: boolean; floor: bigint; windowCap: bigint | null; periodSecs: bigint; anchor: bigint };
+  windowSpent: bigint; windowEndsAt: bigint; nextGrantId: number; activeGrants: number; ledgerTime: bigint;
+}
+export interface GrantView {
+  delegate: string; status: "Active" | "Revoked"; revision: number; validFrom: bigint; periodSecs: bigint;
+  terms: GrantTerms; windowSpent: bigint; windowEndsAt: bigint; lifetimeSpent: bigint; nextSequence: bigint; ledgerTime: bigint;
+}
+
+export function createCredit(net: CreditNetwork) {
+  const server = new rpc.Server(net.rpcUrl, { allowHttp: net.rpcUrl.startsWith("http://") });
+  const FEE = "1000000"; // a ceiling in stroops; simulation sets the real resource fee
+
+  async function prepare(source: string, op: xdr.Operation, timeout = 300): Promise<Transaction> {
+    const tx = new TransactionBuilder(await server.getAccount(source), { fee: FEE, networkPassphrase: net.passphrase })
+      .addOperation(op).setTimeout(timeout).build();
+    const sim = await server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim)) throw simulationError(sim.error);
+    return rpc.assembleTransaction(tx, sim).build();
+  }
+
+  async function simulateRead(contract: string, method: string, ...args: xdr.ScVal[]) {
+    // Simulation needs no real source account, so reads never touch a user's sequence number.
+    const tx = new TransactionBuilder(new Account(Keypair.random().publicKey(), "0"), { fee: FEE, networkPassphrase: net.passphrase })
+      .addOperation(new Contract(contract).call(method, ...args)).setTimeout(60).build();
+    const sim = await server.simulateTransaction(tx);
+    if (rpc.Api.isSimulationError(sim)) throw simulationError(sim.error);
+    return scValToNative(sim.result!.retval);
+  }
+
+  function simulationError(message: string) {
+    const code = /Error\(Contract, #(\d+)\)/.exec(message)?.[1];
+    if (code) return new CreditError(CONTRACT_ERRORS[Number(code)] ?? `CONTRACT_${code}`, `The account refused: ${CONTRACT_ERRORS[Number(code)] ?? code}`);
+    if (/trustline|TrustLine/.test(message)) return new CreditError("RECIPIENT_TRUSTLINE_MISSING", "The recipient has no USDC trustline.");
+    return new CreditError("SIMULATION_FAILED", message.split("\n")[0]!.slice(0, 300));
+  }
+
+  const toAccount = (v: any): AccountView => ({
+    owner: v.owner, token: v.token, balance: BigInt(v.balance), spendable: BigInt(v.spendable),
+    policy: {
+      revision: Number(v.policy.revision), paused: v.policy.paused, floor: BigInt(v.policy.floor),
+      windowCap: v.policy.window_cap === undefined || v.policy.window_cap === null ? null : BigInt(v.policy.window_cap),
+      periodSecs: BigInt(v.policy.period_secs), anchor: BigInt(v.policy.anchor),
+    },
+    windowSpent: BigInt(v.window_spent), windowEndsAt: BigInt(v.window_ends_at), nextGrantId: Number(v.next_grant_id),
+    activeGrants: Number(v.active_grants), ledgerTime: BigInt(v.ledger_time),
+  });
+  const toGrant = (v: any): GrantView => ({
+    delegate: v.grant.delegate, status: Array.isArray(v.grant.status) ? v.grant.status[0] : v.grant.status, revision: Number(v.grant.revision),
+    validFrom: BigInt(v.grant.valid_from), periodSecs: BigInt(v.grant.period_secs),
+    terms: {
+      maxPerPayment: BigInt(v.grant.terms.max_per_payment), periodCap: BigInt(v.grant.terms.period_cap),
+      lifetimeCap: v.grant.terms.lifetime_cap === undefined || v.grant.terms.lifetime_cap === null ? null : BigInt(v.grant.terms.lifetime_cap),
+      validUntil: BigInt(v.grant.terms.valid_until), recipients: v.grant.terms.recipients,
+    },
+    windowSpent: BigInt(v.window_spent), windowEndsAt: BigInt(v.window_ends_at), lifetimeSpent: BigInt(v.lifetime_spent),
+    nextSequence: BigInt(v.next_sequence), ledgerTime: BigInt(v.ledger_time),
+  });
+
+  async function confirmed(hash: string) {
+    const r = await server.pollTransaction(hash, { attempts: 40 });
+    if (r.status === "SUCCESS") return r;
+    if (r.status === "NOT_FOUND") return null;
+    throw new CreditError("TX_FAILED", `Transaction ${hash} ${r.status.toLowerCase()}.`);
+  }
+
+  return {
+    net,
+    server,
+
+    // ----- Reads -----
+    account: async (contract: string) => toAccount(await simulateRead(contract, "get_account")),
+    grant: async (contract: string, id: number) => {
+      const v = await simulateRead(contract, "get_grant", u32(id));
+      return v === null || v === undefined ? null : toGrant(v);
+    },
+    /** 0 when the contract would accept the payment now, else the contract's reason. */
+    async preview(contract: string, grantId: number, recipient: string, amount: bigint) {
+      const [acct, g] = await Promise.all([this.account(contract), this.grant(contract, grantId)]);
+      if (!g) return { code: "GRANT_NOT_FOUND", account: acct, grant: null };
+      const expires = acct.ledgerTime + 600n;
+      const code = Number(await simulateRead(contract, "preview_payment", u32(grantId), u32(g.revision), u32(acct.policy.revision), u64(g.nextSequence), addr(recipient), i128(amount), u64(expires)));
+      return { code: code === 0 ? "OK" : CONTRACT_ERRORS[code] ?? `CONTRACT_${code}`, account: acct, grant: g };
+    },
+    async wasmMatches(contract: string) {
+      const code = await server.getContractWasmByContractId(contract);
+      return createHash("sha256").update(code).digest("hex") === net.wasmHash;
+    },
+    usdcBalance: async (account: string) => {
+      try { return BigInt(await simulateRead(net.usdc, "balance", addr(account))); } catch { return 0n; }
+    },
+    confirmed,
+
+    // ----- Unsigned owner transactions -----
+    deployTx: (owner: string, o: { periodSecs: bigint; windowCap: bigint | null; floor: bigint }) => prepare(owner, Operation.createCustomContract({
+      address: new Address(owner), wasmHash: Buffer.from(net.wasmHash, "hex"), salt: randomBytes(32),
+      constructorArgs: [addr(owner), addr(net.usdc), u64(o.periodSecs), opt(o.windowCap === null ? null : i128(o.windowCap)), i128(o.floor)],
+    })),
+    depositTx: (owner: string, contract: string, amount: bigint, ref: string) =>
+      prepare(owner, new Contract(contract).call("deposit", addr(owner), i128(amount), bytes32(ref))),
+    withdrawTx: (owner: string, contract: string, amount: bigint) => prepare(owner, new Contract(contract).call("owner_withdraw", i128(amount))),
+    ownerPayTx: (owner: string, contract: string, recipient: string, amount: bigint, ref: string) =>
+      prepare(owner, new Contract(contract).call("owner_pay", addr(recipient), i128(amount), bytes32(ref))),
+    policyTx: (owner: string, contract: string, revision: number, p: { paused: boolean; floor: bigint; windowCap: bigint | null }) =>
+      prepare(owner, new Contract(contract).call("set_account_policy", u32(revision), xdr.ScVal.scvBool(p.paused), i128(p.floor), opt(p.windowCap === null ? null : i128(p.windowCap)))),
+    createGrantTx: (owner: string, contract: string, delegate: string, periodSecs: bigint, validFrom: bigint, terms: GrantTerms) =>
+      prepare(owner, new Contract(contract).call("create_grant", addr(delegate), u64(periodSecs), u64(validFrom), termsVal(terms))),
+    revokeGrantTx: (owner: string, contract: string, grantId: number, revision: number) =>
+      prepare(owner, new Contract(contract).call("revoke_grant", u32(grantId), u32(revision))),
+    /** Testnet only: a USDC trustline plus a small XLM→USDC swap on the testnet DEX, for demo funds. */
+    async testnetUsdcTx(owner: string, usdc: string) {
+      if (net.name !== "testnet") throw new CreditError("TESTNET_ONLY", "Only on testnet.");
+      const asset = new Asset("USDC", net.usdcIssuer);
+      const trusted = await server.getTrustline(owner, asset).then(() => true, () => false);
+      const b = new TransactionBuilder(await server.getAccount(owner), { fee: FEE, networkPassphrase: net.passphrase });
+      if (!trusted) b.addOperation(Operation.changeTrust({ asset }));
+      return b.addOperation(Operation.pathPaymentStrictReceive({ sendAsset: Asset.native(), sendMax: "200", destination: owner, destAsset: asset, destAmount: usdc }))
+        .setTimeout(300).build();
+    },
+
+    // ----- The constrained delegate signer -----
+
+    /**
+     * Pays from a grant with the grant's own delegate key. Rebuilds the call from typed inputs, reads
+     * the current revisions and sequence from chain, simulates, and refuses to sign unless the
+     * transaction is exactly one `delegate_pay` on `contract` with these arguments, from the delegate.
+     * `onSubmitted` runs with the hash before broadcast so an uncertain result can be reconciled.
+     */
+    async delegatePay(p: {
+      contract: string; grantId: number; sealedSecret: string; key: Buffer; recipient: string; amount: bigint;
+      requestId: string; ttlSecs?: number; onSubmitted: (hash: string, sequence: bigint) => Promise<void>;
+    }) {
+      const delegate = Keypair.fromSecret(openSecret(p.sealedSecret, p.key));
+      const [acct, g] = await Promise.all([this.account(p.contract), this.grant(p.contract, p.grantId)]);
+      if (!g) throw new CreditError("GRANT_NOT_FOUND", "No such grant.");
+      if (g.delegate !== delegate.publicKey()) throw new CreditError("UNAUTHORIZED", "This signer is not the grant's delegate.");
+      const expires = acct.ledgerTime + BigInt(p.ttlSecs ?? 300);
+      const args = [u32(p.grantId), u32(g.revision), u32(acct.policy.revision), u64(g.nextSequence), bytes32(p.requestId), addr(p.recipient), i128(p.amount), u64(expires)];
+      const tx = await prepare(delegate.publicKey(), new Contract(p.contract).call("delegate_pay", ...args), 120);
+      assertOnlyDelegatePay(tx, p.contract, args, delegate.publicKey());
+      tx.sign(delegate);
+      const hash = Buffer.from(tx.hash()).toString("hex");
+      await p.onSubmitted(hash, g.nextSequence);
+      const sent = await server.sendTransaction(tx);
+      if (sent.status === "ERROR") throw new CreditError("TX_REJECTED", "Stellar rejected the payment. Nothing moved.");
+      const result = await confirmed(hash);
+      return { hash, sequence: g.nextSequence, ledger: result?.ledger ?? null, status: result ? "CONFIRMED" as const : "UNKNOWN" as const };
+    },
+  };
+
+}
+
+/** The one invocation the signer will sign. Anything else (other functions, contracts, ops) is refused. */
+export function assertOnlyDelegatePay(tx: Transaction, contract: string, args: xdr.ScVal[], delegate: string) {
+  if (tx.source !== delegate || tx.operations.length !== 1) throw new CreditError("SIGNER_REFUSED", "unexpected transaction shape");
+  const op = tx.operations[0]!;
+  if (op.type !== "invokeHostFunction") throw new CreditError("SIGNER_REFUSED", "not a contract call");
+  const fn = op.func as unknown as xdr.HostFunction;
+  if (fn.type !== "hostFunctionTypeInvokeContract") throw new CreditError("SIGNER_REFUSED", "not a contract call");
+  const call = fn.invokeContract;
+  const target = Address.fromScAddress(call.contractAddress).toString();
+  const same = call.args.length === args.length && call.args.every((a, i) => a.equals(args[i]!));
+  if (target !== contract || String(call.functionName) !== "delegate_pay" || !same) throw new CreditError("SIGNER_REFUSED", "call does not match the approved payment");
+  // Auth must be the delegate's own source-account auth for this one call, with no sub-invocations.
+  for (const entry of (op.auth ?? []) as unknown as xdr.SorobanAuthorizationEntry[]) {
+    if (entry.credentials.type !== "sorobanCredentialsSourceAccount") throw new CreditError("SIGNER_REFUSED", "unexpected authorization");
+    if (entry.rootInvocation.subInvocations.length) throw new CreditError("SIGNER_REFUSED", "unexpected sub-invocation");
+  }
+}
+
+export const testnetFriendbot = async (account: string) => {
+  const res = await fetch(`https://friendbot.stellar.org?addr=${account}`, { signal: AbortSignal.timeout(30_000) });
+  // 400 means already funded, which is fine.
+  if (!res.ok && res.status !== 400) throw new CreditError("FRIENDBOT", `friendbot HTTP ${res.status}`);
+};
+
+export type Credit = ReturnType<typeof createCredit>;
