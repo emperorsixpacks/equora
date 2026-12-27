@@ -1,18 +1,18 @@
 import type { Metadata } from "next";
-import { Funnel_Display, Funnel_Sans } from "next/font/google";
+import { Archivo } from "next/font/google";
 import { Providers } from "../components/providers";
 import "./globals.css";
 
-const body = Funnel_Sans({ subsets: ["latin"], variable: "--font-body" });
-const heading = Funnel_Display({ subsets: ["latin"], variable: "--font-heading" });
+// One family; its width axis gives wide headings and condensed figures.
+const archivo = Archivo({ subsets: ["latin"], axes: ["wdth"], variable: "--font-archivo" });
 export const metadata: Metadata = {
   title: "Equora",
-  description: "Borrow against tokenized S&P 500 exposure and use it on Stellar.",
+  description: "Credit accounts on Stellar that your agents can spend from, within limits the contract enforces.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${body.variable} ${heading.variable}`}>
+    <html lang="en" className={archivo.variable}>
       <body className="font-sans antialiased"><Providers>{children}</Providers></body>
     </html>
   );

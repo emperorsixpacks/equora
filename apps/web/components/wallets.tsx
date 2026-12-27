@@ -223,7 +223,7 @@ export function WalletsButton({ dark = false }: { dark?: boolean }) {
           {s.solana && <span className="hidden items-center gap-1.5 sm:flex">{dot(s.solanaLinked)}{short(s.solana)}</span>}
         </>
       )}
-      {s.evm && s.stellar && !s.verified && <span className="rounded-full bg-action px-2 py-0.5 text-xs text-white">Sign in</span>}
+      {s.evm && s.stellar && !s.verified && <span className="rounded-full bg-stellar px-2 py-0.5 text-xs font-bold text-ink">Sign in</span>}
     </button>
   );
 }

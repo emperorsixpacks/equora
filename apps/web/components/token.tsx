@@ -1,14 +1,14 @@
 /**
  * Token and chain marks. No third-party logos: each token gets a monogram on a colour of its own, so lists
  * scan at a glance (as on Aave and Kamino) without borrowing anyone's brand art. Chain badges match the
- * dots used everywhere else: Base blue, Solana's gradient, Stellar ink.
+ * dots used everywhere else: Base blue, Solana's gradient, Stellar yellow.
  */
 export type ChainName = "Base" | "Solana" | "Stellar";
 
 export const CHAIN_FILL: Record<ChainName, string> = {
-  Base: "bg-action",
+  Base: "bg-base",
   Solana: "bg-[linear-gradient(135deg,#9945ff,#14f195)]",
-  Stellar: "bg-ink",
+  Stellar: "bg-stellar ring-1 ring-ink/50",
 };
 
 // The company behind each exposure, so deSPXA and SPYx (both S&P 500) share a colour.

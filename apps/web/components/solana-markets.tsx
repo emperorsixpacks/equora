@@ -1,4 +1,5 @@
 "use client";
+import { Band, BandStats } from "./shell";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../lib/api";
 import { usdc } from "../lib/format";
@@ -49,25 +50,15 @@ export function SolanaMarkets() {
 
   return (
     <section aria-labelledby="solana">
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="flex flex-wrap items-center gap-2 text-sm text-muted">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 font-medium text-ink">
-              <ChainDot chain="Solana" />xStocks → USDC
-            </span>
-            Kamino market on Solana
-            <span className="rounded-full bg-surface px-2 py-0.5 text-xs font-semibold">{writable ? "Mainnet pilot" : "Read only"}</span>
-          </p>
-          <h1 id="solana" className="mt-3 text-4xl font-light tracking-tight sm:text-5xl">Borrow on Solana</h1>
-        </div>
-        {pool && (
-          <dl className="flex gap-8 text-sm">
-            <div><dt className="text-muted">Free to borrow</dt><dd className="font-semibold">{usdc(pool.usdc.available)}</dd></div>
-            <div><dt className="text-muted">Borrow rate</dt><dd className="font-semibold">{(pool.usdc.borrowApy * 100).toFixed(2)}% <span className="font-normal text-muted">variable</span></dd></div>
-            <div className="hidden sm:block"><dt className="text-muted">Pool in use</dt><dd className="font-semibold">{(pool.usdc.utilization * 100).toFixed(0)}%</dd></div>
-          </dl>
-        )}
-      </header>
+      <Band inset tone="solana" id="solana" title="Borrow on Solana"
+        kicker={<><span className="chip border-white/50 bg-white/10 text-white"><ChainDot chain="Solana" />xStocks → USDC</span>Kamino market on Solana<span className="chip border-white/50 text-white">{writable ? "Mainnet pilot" : "Read only"}</span></>}
+        lede="Supply xStocks to Kamino and borrow USDC from its shared pool. Equora keeps your loan well under Kamino's limit.">
+        <BandStats dark items={[
+          { label: "Free to borrow", value: pool ? usdc(pool.usdc.available) : null, sub: "USDC in the Kamino pool" },
+          { label: "Borrow rate", value: pool ? `${(pool.usdc.borrowApy * 100).toFixed(2)}%` : null, sub: "a year, variable" },
+          { label: "Pool in use", value: pool ? `${(pool.usdc.utilization * 100).toFixed(0)}%` : null, sub: "of supplied USDC is lent out" },
+        ]} />
+      </Band>
 
       {error && !rows ? <p className="mt-6 text-sm text-danger">Could not read Kamino: {error}</p> : (
         <TokenPicker rows={rows} selected={current?.route.routeId ?? ""} held={held} badges={writable} onSelect={setSelected} />
@@ -138,7 +129,7 @@ function LtvMeter({ position: p, protocolLtvPct }: { position: KaminoPosition; p
   const pctOf = (x: number) => `${Math.min(Math.max(x * 100, 0), 100).toFixed(1)}%`;
   const marks = [
     { at: POLICY_LTV, label: "Equora cap", cls: "bg-white" },
-    ...(protocolLtvPct ? [{ at: protocolLtvPct / 100, label: "Kamino limit", cls: "bg-hero-muted" }] : []),
+    ...(protocolLtvPct ? [{ at: protocolLtvPct / 100, label: "Kamino limit", cls: "bg-white/60" }] : []),
     ...(liq ? [{ at: liq, label: "Sold", cls: "bg-danger-hero" }] : []),
   ];
   const headline = !p.obligation || ltv === 0
@@ -146,11 +137,11 @@ function LtvMeter({ position: p, protocolLtvPct }: { position: KaminoPosition; p
     : liq && ltv >= liq ? "This loan can be sold now. Repay or add collateral."
     : `Your loan is ${(ltv * 100).toFixed(1)}% of your collateral${liq ? `. Kamino sells at ${(liq * 100).toFixed(0)}%` : ""}.`;
   return (
-    <section className="on-hero overflow-hidden rounded-[2rem] bg-hero p-6 text-white sm:p-8" aria-labelledby="sol-ltv">
+    <section className="on-hero overflow-hidden rounded-[1.5rem] bg-solana p-6 text-white sm:p-8" aria-labelledby="sol-ltv">
       <h3 id="sol-ltv" className="text-sm font-semibold text-hero-muted">Loan to value</h3>
       <p className="mt-3 max-w-2xl font-display text-3xl font-light leading-tight tracking-tight sm:text-4xl">{headline}</p>
       <div className="relative mt-10 pb-12">
-        <div className="relative h-4 overflow-hidden rounded-full bg-hero-2">
+        <div className="relative h-4 overflow-hidden rounded-full bg-black/25">
           <div className="absolute inset-y-0 left-0 rounded-full bg-white transition-[width] duration-700 motion-reduce:transition-none" style={{ width: pctOf(ltv) }} />
         </div>
         {marks.map((m, i) => (
@@ -160,7 +151,7 @@ function LtvMeter({ position: p, protocolLtvPct }: { position: KaminoPosition; p
           </div>
         ))}
       </div>
-      {p.hasUnsupported && <p className="mt-2 rounded-xl bg-hero-2 px-3 py-2 text-sm">This loan holds assets Equora does not track, so Equora will not add risk to it.</p>}
+      {p.hasUnsupported && <p className="mt-2 rounded-xl bg-black/25 px-3 py-2 text-sm">This loan holds assets Equora does not track, so Equora will not add risk to it.</p>}
       <p className="mt-4 text-xs text-hero-muted">Kamino's own figures, read at Solana slot {p.slot}. Equora refuses any borrow past its {POLICY_LTV * 100}% cap, even where Kamino would allow more.</p>
     </section>
   );

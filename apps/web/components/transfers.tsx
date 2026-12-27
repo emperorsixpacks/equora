@@ -5,7 +5,7 @@ import { api } from "../lib/api";
 import { useSession } from "../lib/session";
 import { newEventAccount, signAndSendSolana, waitForSolana } from "../lib/solana";
 import { send, sendStellar, type PreparedCall } from "../lib/wallets";
-import { Shell } from "./shell";
+import { Band, Shell } from "./shell";
 
 type Direction = "to_stellar" | "to_base" | "sol_to_stellar" | "stellar_to_sol";
 type Transfer = { id: string; direction: Direction; burnTx: string; mintTx: string | null; state: string; amount: string | null; error: string | null };
@@ -146,14 +146,10 @@ export function Transfers() {
   const missingAccount = direction === "stellar_to_sol" && solAccount && !solAccount.exists;
   return (
     <Shell>
+      <Band inset tone="ink" rule title="Move USDC to and from Stellar"
+        lede="Native USDC through Circle's CCTP, from Base or Solana. Your stock and your loan stay where they are."
+        kicker={net && <span className={`chip ${net.env === "testnet" ? "border-stellar bg-stellar text-ink" : "border-white/50 text-white"}`}>{net.env === "testnet" ? "Test networks: Base Sepolia, Solana devnet, Stellar testnet. No real money moves." : "Mainnet: Base, Solana and the Stellar public network"}</span>} />
       <div className="mx-auto max-w-3xl">
-      <h1 className="text-4xl font-light tracking-tight sm:text-5xl">Move USDC to and from Stellar</h1>
-      <p className="mt-2 text-muted">Native USDC through Circle's CCTP, from Base or Solana. Your stock and your loan stay where they are.</p>
-      {net && (
-        <p className={`mt-2 ${net.env === "testnet" ? "font-semibold text-caution" : "text-muted"}`}>
-          {net.env === "testnet" ? "Test networks: Base Sepolia, Solana devnet and Stellar testnet. No real money moves." : "Mainnet: Base, Solana and the Stellar public network."}
-        </p>
-      )}
 
       {user === null ? (
         <p className="mt-8"><button type="button" className="font-semibold text-action underline" onClick={openWallets}>Sign in with your wallets</button> to send or track a transfer.</p>

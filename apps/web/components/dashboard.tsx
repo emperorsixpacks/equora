@@ -10,7 +10,7 @@ import { LoanPanel, type Market, type Position } from "./loan-panel";
 import { MarketPicker, type MarketRow } from "./markets";
 import { RiskPanel } from "./risk-panel";
 import { Runway } from "./runway";
-import { Shell } from "./shell";
+import { Band, Shell } from "./shell";
 import { Term, TIPS } from "./term";
 import { ChainDot } from "./token";
 import { Ticker } from "./ticker";
@@ -92,18 +92,11 @@ export function Dashboard() {
 
   return (
     <Shell>
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <p className="flex items-center gap-2 text-sm text-muted">
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-3 py-1 font-medium text-ink"><ChainDot chain="Base" />{sym || "…"} → USDC</span>
-            Morpho market on Base
-          </p>
-          <h1 className="mt-3 text-4xl font-light tracking-tight sm:text-5xl">{evm ? "Your credit line" : "Borrow against tokenized stocks"}</h1>
-        </div>
-        {market && (
-          <p className="text-sm text-muted">1 {sym} = <span className="font-semibold text-ink">{price ? usdc(pricePerToken(price, false, dec)) : "unavailable"}</span>{market.stale && <span className="text-caution">, out of date</span>}</p>
-        )}
-      </header>
+      <Band inset tone="base" title={evm ? "Your credit line" : "Borrow against tokenized stocks"}
+        kicker={<><span className="chip border-white/50 bg-white/10 text-white"><ChainDot chain="Base" />{sym || "…"} → USDC</span>Morpho market on Base</>}
+        aside={market && (
+          <p className="text-white/80">1 {sym} = <span className="num text-3xl text-white">{price ? usdc(pricePerToken(price, false, dec)) : "unavailable"}</span>{market.stale && <span className="font-semibold text-stellar">, out of date</span>}</p>
+        )} />
       <MarketPicker rows={rows} selected={routeId ?? ""} onSelect={choose} />
 
       {evm && (
