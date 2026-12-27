@@ -18,6 +18,18 @@ export interface PaymentRow {
   txHash: string | null; sequence: string | null; ledger: number | null; createdAt: string; updatedAt: string;
 }
 
+export interface IntentRow {
+  id: string; accountId: string; grantRow: string | null; idempotencyKey: string; requestedBy: "owner" | "agent";
+  recipient: string; amount: string; purpose: string | null; digest: string; expiresAt: string; intentId: string | null;
+  status: "draft" | "open" | "settling" | "settled" | "canceled" | "released" | "unknown" | "abandoned"; reason: string | null;
+  openTx: string | null; settleTx: string | null; closeTx: string | null; createdAt: string; updatedAt: string;
+}
+export interface ReceiptRow { kind: string; txHash: string; amount: string | null; ledger: number | null; by: string; planId: string | null; at: string }
+export interface PlanRow {
+  id: string; intentRow: string; revision: number; hash: string; quote: any; status: "quoted" | "approved" | "completed" | "superseded" | "declined";
+  chosen: string | null; expiresAt: string; approvedAt: string | null; createdAt: string;
+}
+
 /**
  * A risk finding as stored. `key` is "<kind>:<scope>:<code>[:<item>]". A successful read of a whole
  * kind ("xoxno") or one scope ("credit:<account id>") clears that part's findings it no longer reports.
@@ -41,6 +53,21 @@ const payment = (r: any): PaymentRow => ({
 const proposal = (r: any): ProposalRow => ({
   id: r.id, accountId: r.account_id, paymentId: r.payment_id, shortfall: String(r.shortfall), routes: r.routes, status: r.status,
   chosen: r.chosen, fundTx: r.fund_tx, expiresAt: new Date(r.expires_at).toISOString(), createdAt: r.created_at,
+});
+
+const intent = (r: any): IntentRow => ({
+  id: r.id, accountId: r.account_id, grantRow: r.grant_row, idempotencyKey: r.idempotency_key, requestedBy: r.requested_by,
+  recipient: r.recipient, amount: String(r.amount), purpose: r.purpose, digest: r.digest, expiresAt: String(r.expires_at),
+  intentId: r.intent_id === null ? null : String(r.intent_id), status: r.status, reason: r.reason, openTx: r.open_tx,
+  settleTx: r.settle_tx, closeTx: r.close_tx, createdAt: r.created_at, updatedAt: r.updated_at,
+});
+const receipt = (r: any): ReceiptRow => ({
+  kind: r.kind, txHash: r.tx_hash, amount: r.amount === null ? null : String(r.amount), ledger: r.ledger, by: r.by, planId: r.plan_id,
+  at: new Date(r.at).toISOString(),
+});
+const plan = (r: any): PlanRow => ({
+  id: r.id, intentRow: r.intent_row, revision: r.revision, hash: r.hash, quote: r.quote, status: r.status, chosen: r.chosen,
+  expiresAt: new Date(r.expires_at).toISOString(), approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null, createdAt: r.created_at,
 });
 
 export function createCreditStore(connectionString: string, schemaPath = fileURLToPath(new URL("./schema.sql", import.meta.url))) {
@@ -114,6 +141,56 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
     setProposal: (id: string, status: ProposalRow["status"], extra: { chosen?: string; fundTx?: string } = {}) => one(proposal,
       "UPDATE funding_proposals SET status=$2, chosen=COALESCE($3, chosen), fund_tx=COALESCE($4, fund_tx), updated_at=now() WHERE id=$1 RETURNING *",
       [id, status, extra.chosen ?? null, extra.fundTx ?? null]),
+
+    // ----- Liquidity intents -----
+    /** The same idempotency key returns the first draft, whatever else differs; the caller compares. */
+    async addIntent(i: { accountId: string; grantRow: string | null; key: string; by: "owner" | "agent"; recipient: string; amount: bigint; purpose: string | null; digest: string; expiresAt: bigint }) {
+      const inserted = await one(intent,
+        `INSERT INTO liquidity_intents (account_id, grant_row, idempotency_key, requested_by, recipient, amount, purpose, digest, expires_at, status)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'draft') ON CONFLICT (account_id, idempotency_key) DO NOTHING RETURNING *`,
+        [i.accountId, i.grantRow, i.key, i.by, i.recipient, i.amount.toString(), i.purpose, i.digest, i.expiresAt.toString()]);
+      if (inserted) return { row: inserted, created: true };
+      return { row: (await one(intent, "SELECT * FROM liquidity_intents WHERE account_id=$1 AND idempotency_key=$2", [i.accountId, i.key]))!, created: false };
+    },
+    intent: (accountId: string, id: string) => one(intent, "SELECT * FROM liquidity_intents WHERE account_id=$1 AND id=$2", [accountId, id]),
+    intents: (accountId: string, limit = 50) => many(intent, "SELECT * FROM liquidity_intents WHERE account_id=$1 ORDER BY created_at DESC LIMIT $2", [accountId, limit]),
+    /** Every intent the chain still holds open for this environment, for the monitor. */
+    openIntents: (env: CreditEnv, owner: string) => many(intent,
+      `SELECT i.* FROM liquidity_intents i JOIN credit_accounts a ON a.id = i.account_id
+       WHERE a.env=$1 AND a.owner=$2 AND i.status IN ('open', 'settling', 'unknown') ORDER BY i.expires_at`, [env, owner]),
+    setIntent: (id: string, patch: { status?: IntentRow["status"]; reason?: string | null; intentId?: bigint; openTx?: string; settleTx?: string; closeTx?: string }) => one(intent,
+      `UPDATE liquidity_intents SET status=COALESCE($2, status), reason=CASE WHEN $3::text = '' THEN NULL ELSE COALESCE($3, reason) END,
+       intent_id=COALESCE($4, intent_id), open_tx=COALESCE($5, open_tx), settle_tx=COALESCE($6, settle_tx), close_tx=COALESCE($7, close_tx), updated_at=now()
+       WHERE id=$1 RETURNING *`,
+      [id, patch.status ?? null, patch.reason === null ? "" : patch.reason ?? null, patch.intentId?.toString() ?? null, patch.openTx ?? null, patch.settleTx ?? null, patch.closeTx ?? null]),
+    /** Only one caller moves an open intent to settling. Settlement is also one-shot on chain. */
+    claimSettlement: (id: string) => one(intent, "UPDATE liquidity_intents SET status='settling', reason=NULL, updated_at=now() WHERE id=$1 AND status='open' RETURNING *", [id]),
+    addReceipt: (r: { intentRow: string; kind: string; txHash: string; amount: bigint | null; ledger: number | null; by: string; planId?: string | null }) => pool.query(
+      `INSERT INTO intent_receipts (intent_row, kind, tx_hash, amount, ledger, by, plan_id) VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (tx_hash, kind) DO NOTHING`,
+      [r.intentRow, r.kind, r.txHash, r.amount?.toString() ?? null, r.ledger, r.by, r.planId ?? null]),
+    receipts: (intentRow: string) => many(receipt, "SELECT * FROM intent_receipts WHERE intent_row=$1 ORDER BY id", [intentRow]),
+
+    // ----- Funding plans -----
+    latestPlan: (intentRow: string) => one(plan, "SELECT * FROM funding_plans WHERE intent_row=$1 ORDER BY revision DESC LIMIT 1", [intentRow]),
+    plan: (intentRow: string, id: string) => one(plan, "SELECT * FROM funding_plans WHERE intent_row=$1 AND id=$2", [intentRow, id]),
+    /** A new immutable revision; earlier open ones are superseded in the same transaction. */
+    async addPlan(p: { intentRow: string; hash: string; quote: unknown; expiresAt: Date }) {
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SELECT id FROM liquidity_intents WHERE id=$1 FOR UPDATE", [p.intentRow]);
+        await c.query("UPDATE funding_plans SET status='superseded' WHERE intent_row=$1 AND status IN ('quoted', 'approved')", [p.intentRow]);
+        const r = (await c.query(
+          `INSERT INTO funding_plans (intent_row, revision, hash, quote, status, expires_at)
+           VALUES ($1, COALESCE((SELECT max(revision) FROM funding_plans WHERE intent_row=$1), 0) + 1, $2, $3, 'quoted', $4) RETURNING *`,
+          [p.intentRow, p.hash, JSON.stringify(p.quote), p.expiresAt])).rows[0];
+        await c.query("COMMIT");
+        return plan(r);
+      } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
+    },
+    approvePlan: (id: string, hash: string, chosen: string) => one(plan,
+      "UPDATE funding_plans SET status='approved', chosen=$3, approved_at=now() WHERE id=$1 AND hash=$2 AND status='quoted' AND expires_at > now() RETURNING *", [id, hash, chosen]),
+    setPlan: (id: string, status: PlanRow["status"]) => one(plan, "UPDATE funding_plans SET status=$2 WHERE id=$1 RETURNING *", [id, status]),
 
     // ----- Agent audit -----
     addRun: async (env: CreditEnv, owner: string, runKey: string, model: string) =>

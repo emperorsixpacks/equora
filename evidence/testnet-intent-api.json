@@ -1,0 +1,65 @@
+{
+  "observedAt": "2026-12-27T06:45:56.689Z",
+  "network": "stellar-testnet",
+  "app": "local dev server",
+  "contract": "CDYD5HIKK6KOAVMXBKRXAZ6FK5NSC2HULGEUFLLPQXKV7KRVXPTWVRAK",
+  "steps": [
+    {
+      "step": "opened",
+      "tx": "0489c0458d1f61915d265ded8e80682d0c1cf21008044110e7dcc3a0ba4da0d3",
+      "intentId": "1"
+    },
+    {
+      "step": "plan",
+      "revision": 1,
+      "hash": "462f9fc5d3b740eb712f22dfe2ef6e59780720c298e077c55b8292015205ce55",
+      "recommended": "own-funds",
+      "options": [
+        {
+          "id": "own-funds",
+          "legs": [
+            "reserve_cash 2",
+            "deposit 3"
+          ],
+          "newDebt": "0"
+        },
+        {
+          "id": "borrow:xoxno",
+          "legs": [
+            "reserve_cash 2",
+            "borrow 3",
+            "deposit 3"
+          ],
+          "newDebt": "3"
+        }
+      ],
+      "excluded": [
+        {
+          "route": "base-morpho",
+          "why": [
+            "Your credit account is on Stellar testnet; this loan is on mainnet, so its USDC cannot reach it.",
+            "exceeds the market's liquidation LTV",
+            "exceeds Equora's LTV cap"
+          ]
+        },
+        {
+          "route": "solana-kamino",
+          "why": [
+            "Your credit account is on Stellar testnet; this loan is on mainnet, so its USDC cannot reach it.",
+            "Link a Solana wallet first.",
+            "Kamino borrowing is switched off on this deployment."
+          ]
+        }
+      ]
+    },
+    {
+      "step": "funded",
+      "reserve": "246d80190644a881ce3e416343858ea19c077be67c3ff56b1f7f756f55379c9f",
+      "deposit": "5bf996bf0d2bf00ebbd647607669224cfda238222933e49b9b8c548c87d762ee"
+    },
+    {
+      "step": "settled",
+      "tx": "bf6b17958fc8c4bd0720ec75c3bcf58159a33d95b7c2f9fc88cf9016b0e30c13"
+    }
+  ]
+}

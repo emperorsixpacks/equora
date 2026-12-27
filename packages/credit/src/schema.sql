@@ -145,3 +145,61 @@ CREATE TABLE IF NOT EXISTS owner_links (
   linked_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (env, stellar, base)
 );
+
+-- Liquidity intents: a mirror of on-chain obligations. The contract holds the authoritative state,
+-- reservation and settlement; these rows index who asked, the exact terms the digest commits to, and
+-- every confirmed transaction. A purpose label only, never raw invoice text.
+CREATE TABLE IF NOT EXISTS liquidity_intents (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id      uuid NOT NULL REFERENCES credit_accounts (id),
+  grant_row       uuid REFERENCES account_grants (id),
+  idempotency_key text NOT NULL,
+  requested_by    text NOT NULL CHECK (requested_by IN ('owner', 'agent')),
+  recipient       text NOT NULL,
+  amount          numeric(39, 0) NOT NULL CHECK (amount > 0),
+  purpose         text,
+  digest          text NOT NULL,
+  expires_at      bigint NOT NULL,
+  intent_id       numeric(20, 0),
+  status          text NOT NULL CHECK (status IN ('draft', 'open', 'settling', 'settled', 'canceled', 'released', 'unknown', 'abandoned')),
+  reason          text,
+  open_tx         text,
+  settle_tx       text,
+  close_tx        text,
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  updated_at      timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (account_id, idempotency_key),
+  UNIQUE (account_id, digest),
+  UNIQUE (account_id, intent_id)
+);
+CREATE INDEX IF NOT EXISTS liquidity_intents_account ON liquidity_intents (account_id, created_at DESC);
+
+-- Each confirmed transaction that touched an intent, read back from chain. One row per hash and kind.
+CREATE TABLE IF NOT EXISTS intent_receipts (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  intent_row  uuid NOT NULL REFERENCES liquidity_intents (id),
+  kind        text NOT NULL CHECK (kind IN ('open', 'reserve', 'deposit', 'settle', 'cancel', 'release')),
+  tx_hash     text NOT NULL,
+  amount      numeric(39, 0),
+  ledger      int,
+  by          text NOT NULL,
+  plan_id     uuid,
+  at          timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (tx_hash, kind)
+);
+
+-- Immutable funding quotes. A new revision for every material change; approval records the owner's
+-- choice of option, never a signature or a loan.
+CREATE TABLE IF NOT EXISTS funding_plans (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  intent_row  uuid NOT NULL REFERENCES liquidity_intents (id),
+  revision    int NOT NULL,
+  hash        text NOT NULL,
+  quote       jsonb NOT NULL,
+  status      text NOT NULL CHECK (status IN ('quoted', 'approved', 'completed', 'superseded', 'declined')),
+  chosen      text,
+  expires_at  timestamptz NOT NULL,
+  approved_at timestamptz,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (intent_row, revision)
+);

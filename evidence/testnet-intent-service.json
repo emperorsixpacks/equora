@@ -1,0 +1,121 @@
+{
+  "observedAt": "2026-12-27T06:38:27.423Z",
+  "network": "stellar-testnet",
+  "contract": "CBWBASQROVWKS4GZ353OTXOFCNAXJ5JKFWDFUCG32IUUQ3WTMUGTFK4A",
+  "wasmSha256": "bb330ef35fad5588646a423e58060fcd752024a033d67d3a7731ab5c6efedac9",
+  "delegate": "GCYAC5U7UY4VXBWY6676S3MTYNL3D4HWFDZSMMPZFUH4SSZ7OX5WNLR3",
+  "vendor": "GDQCVRFOKOPTVXK3CWIDIYASHAPKYEKDF4CQAFW4MAJ5YHBMDOGWLROA",
+  "note": "Owner-signed steps signed by the throwaway owner key in place of a wallet; settlement signed by the grant's sealed key. No borrow route was quoted.",
+  "steps": [
+    {
+      "step": "bought testnet USDC"
+    },
+    {
+      "step": "treasury confirmed from chain",
+      "contract": "CBWBASQROVWKS4GZ353OTXOFCNAXJ5JKFWDFUCG32IUUQ3WTMUGTFK4A",
+      "tx": "d0ba3bd4d163f1d9b7684140ea75b094f93694381ef3ec03e157d2daa076dc18"
+    },
+    {
+      "step": "owner deposits 2.5 USDC of cash",
+      "tx": "d5c2b7c80056e8206cab5b1aa2418ed72028758244aefa295cf8b8d3fc4eb523"
+    },
+    {
+      "step": "grant active with a sealed per-grant key",
+      "grantId": 1,
+      "tx": "81b452e92cda275ac2e47f71c01df5968dc0a9d19994479daade4f6c2e2f4f82"
+    },
+    {
+      "step": "intent opened (owner signs)",
+      "intentId": "1",
+      "digest": "102a2379bf0828c92c463d1d78e4b8e4cc40464bde1724aa31951ff299ad0191",
+      "tx": "d476f9b9db8edcd7a82d04373662b12833f4a1a9de100458f41b2445cd466b4d",
+      "expiresAt": 1798357035
+    },
+    {
+      "step": "same idempotency key returns the same intent",
+      "id": "65dba327-a5fe-4862-bb42-6d6fbdb25999"
+    },
+    {
+      "step": "refused: same key, different amount",
+      "code": "IDEMPOTENCY_CONFLICT"
+    },
+    {
+      "step": "grant committed 5 USDC of its window at open, spent 0",
+      "windowCommitted": "5"
+    },
+    {
+      "step": "funding plan quoted",
+      "plan": "84c5525d-d167-4083-8390-58e1f2e27347",
+      "revision": 1,
+      "hash": "926ee48d30cc5c0abe0464973f2ba089ad09d20b138704b6dc31aa601a4bdf32",
+      "recommended": "own-funds",
+      "legs": [
+        "reserve_cash 2",
+        "deposit 3"
+      ]
+    },
+    {
+      "step": "refused: approval with a stale hash",
+      "code": "PLAN_CHANGED"
+    },
+    {
+      "step": "owner approves the plan revision",
+      "plan": "84c5525d-d167-4083-8390-58e1f2e27347",
+      "status": "approved",
+      "chosen": "own-funds"
+    },
+    {
+      "step": "2 USDC reserved from treasury cash",
+      "tx": "c85be309c9a98e73a616384c030603e68922bc68d33a5067f375da285e83a408",
+      "phase": "PARTIALLY_FUNDED",
+      "remaining": "3"
+    },
+    {
+      "step": "refused: settle while 3 USDC is missing",
+      "code": "NOT_FULLY_FUNDED"
+    },
+    {
+      "step": "refused: owner withdraws cash reserved for the intent",
+      "code": "INSUFFICIENT_FREE_CASH"
+    },
+    {
+      "step": "3 USDC deposited into the intent: FUNDED",
+      "tx": "feb4c5244263702f3cc63cbf4cfe922bd8ea6cae666d1b6660154d0cb1b6c527",
+      "reserved": "5",
+      "plan": "completed"
+    },
+    {
+      "step": "delegate settled the intent, no owner signature",
+      "tx": "47cbfe545770d33f94f1971092142db374d34596b8f6bb812589fdb78fd47f5c",
+      "vendorReceived": "5",
+      "by": "GCYAC5U7UY4VXBWY6676S3MTYNL3D4HWFDZSMMPZFUH4SSZ7OX5WNLR3"
+    },
+    {
+      "step": "replayed settle returns the same receipt; one settlement on chain",
+      "tx": "47cbfe545770d33f94f1971092142db374d34596b8f6bb812589fdb78fd47f5c"
+    },
+    {
+      "step": "grant counters: 5 spent, 0 committed",
+      "windowSpent": "5"
+    },
+    {
+      "step": "owner revoked the grant"
+    },
+    {
+      "step": "refused: delegate settles after revocation",
+      "code": "GRANT_REVOKED"
+    },
+    {
+      "step": "revoked intent released; its 1 USDC is free cash again",
+      "tx": "8bcf8d6f0c8012bda2e5af190016c286f18254ccd13893c25683e51222b6c52c"
+    },
+    {
+      "step": "owner-only intent cancelled; reservation returned",
+      "tx": "d727c209b67b816d317ee353b313b00afcb75a52368f4fe95cea903c892154f8"
+    },
+    {
+      "step": "owner withdraws everything",
+      "tx": "fffc96ce3b3cb83c8e9b2fa5cfd85a21b3681651a9edd07500f43349f3678644"
+    }
+  ]
+}

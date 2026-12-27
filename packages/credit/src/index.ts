@@ -30,7 +30,9 @@ export const CONTRACT_ERRORS: Record<number, string> = {
   6: "GRANT_NOT_YET_VALID", 7: "GRANT_EXPIRED", 8: "STALE_POLICY", 9: "STALE_SEQUENCE", 10: "REQUEST_EXPIRED",
   11: "RECIPIENT_NOT_ALLOWED", 12: "PER_PAYMENT_LIMIT", 13: "PERIOD_LIMIT", 14: "LIFETIME_LIMIT",
   15: "ACCOUNT_PERIOD_LIMIT", 16: "PROTECTED_BALANCE", 17: "INSUFFICIENT_FUNDS", 18: "TOO_MANY_GRANTS",
-  19: "OVERFLOW", 20: "ARCHIVED_STATE",
+  19: "OVERFLOW", 20: "ARCHIVED_STATE", 21: "INTENT_NOT_FOUND", 22: "DUPLICATE_INTENT", 23: "INTENT_CLOSED",
+  24: "INTENT_EXPIRED", 25: "NOT_FULLY_FUNDED", 26: "OVER_RESERVE", 27: "INSUFFICIENT_FREE_CASH", 28: "TOO_MANY_INTENTS",
+  29: "NOT_RELEASABLE", 30: "UNAUTHORIZED", 31: "EXPIRY_TOO_LATE",
 };
 
 export class CreditError extends Error {
@@ -120,11 +122,27 @@ export interface AccountView {
   owner: string; token: string; balance: bigint; spendable: bigint;
   policy: { revision: number; paused: boolean; floor: bigint; windowCap: bigint | null; periodSecs: bigint; anchor: bigint };
   windowSpent: bigint; windowEndsAt: bigint; nextGrantId: number; activeGrants: number; ledgerTime: bigint;
+  /** False for accounts deployed before liquidity intents: they still pay, but hold no intents. */
+  intents: boolean;
+  /** Cash held for open intents; nothing else may spend it. */
+  reserved: bigint; windowCommitted: bigint; nextIntentId: bigint; activeIntents: number;
 }
 export interface GrantView {
   delegate: string; status: "Active" | "Revoked"; revision: number; validFrom: bigint; periodSecs: bigint;
   terms: GrantTerms; windowSpent: bigint; windowEndsAt: bigint; lifetimeSpent: bigint; nextSequence: bigint; ledgerTime: bigint;
+  windowCommitted: bigint; lifetimeCommitted: bigint;
 }
+export type IntentState = "Open" | "Settled" | "Canceled" | "Released";
+export interface IntentView {
+  id: bigint; digest: string; recipient: string; target: bigint; reserved: bigint; expiresAt: bigint;
+  grantId: number | null; grantRevision: number; accountRevision: number; state: IntentState;
+  createdAt: bigint; closedAt: bigint;
+  /** "OK" when the intent's own settler could settle it now, else the contract's reason. */
+  blocker: string; ledgerTime: bigint;
+}
+/** The calls a grant's delegate key may ever sign. Nothing else: no grants, withdrawals or transfers. */
+export const DELEGATE_CALLS = ["delegate_pay", "settle_intent", "release_intent"] as const;
+export type DelegateCall = (typeof DELEGATE_CALLS)[number];
 
 export function createCredit(net: CreditNetwork) {
   const server = new rpc.Server(net.rpcUrl, { allowHttp: net.rpcUrl.startsWith("http://") });
@@ -163,6 +181,8 @@ export function createCredit(net: CreditNetwork) {
     },
     windowSpent: BigInt(v.window_spent), windowEndsAt: BigInt(v.window_ends_at), nextGrantId: Number(v.next_grant_id),
     activeGrants: Number(v.active_grants), ledgerTime: BigInt(v.ledger_time),
+    intents: v.reserved !== undefined, reserved: BigInt(v.reserved ?? 0), windowCommitted: BigInt(v.window_committed ?? 0),
+    nextIntentId: BigInt(v.next_intent_id ?? 0), activeIntents: Number(v.active_intents ?? 0),
   });
   const toGrant = (v: any): GrantView => ({
     delegate: v.grant.delegate, status: Array.isArray(v.grant.status) ? v.grant.status[0] : v.grant.status, revision: Number(v.grant.revision),
@@ -174,6 +194,16 @@ export function createCredit(net: CreditNetwork) {
     },
     windowSpent: BigInt(v.window_spent), windowEndsAt: BigInt(v.window_ends_at), lifetimeSpent: BigInt(v.lifetime_spent),
     nextSequence: BigInt(v.next_sequence), ledgerTime: BigInt(v.ledger_time),
+    windowCommitted: BigInt(v.window_committed ?? 0), lifetimeCommitted: BigInt(v.lifetime_committed ?? 0),
+  });
+  const variant = (x: unknown) => String(Array.isArray(x) ? x[0] : x);
+  const toIntent = (v: any): IntentView => ({
+    id: BigInt(v.id), digest: Buffer.from(v.intent.digest).toString("hex"), recipient: v.intent.recipient,
+    target: BigInt(v.intent.target), reserved: BigInt(v.intent.reserved), expiresAt: BigInt(v.intent.expires_at),
+    grantId: v.intent.grant_id === undefined || v.intent.grant_id === null ? null : Number(v.intent.grant_id),
+    grantRevision: Number(v.intent.grant_revision), accountRevision: Number(v.intent.account_revision),
+    state: variant(v.intent.state) as IntentState, createdAt: BigInt(v.intent.created_at), closedAt: BigInt(v.intent.closed_at),
+    blocker: Number(v.blocker) === 0 ? "OK" : CONTRACT_ERRORS[Number(v.blocker)] ?? `CONTRACT_${v.blocker}`, ledgerTime: BigInt(v.ledger_time),
   });
 
   async function confirmed(hash: string, attempts = 40) {
@@ -192,6 +222,14 @@ export function createCredit(net: CreditNetwork) {
     grant: async (contract: string, id: number) => {
       const v = await simulateRead(contract, "get_grant", u32(id));
       return v === null || v === undefined ? null : toGrant(v);
+    },
+    intent: async (contract: string, id: bigint) => {
+      const v = await simulateRead(contract, "get_intent", u64(id));
+      return v === null || v === undefined ? null : toIntent(v);
+    },
+    intentByDigest: async (contract: string, digestHex: string) => {
+      const v = await simulateRead(contract, "intent_by_digest", bytes32(digestHex));
+      return v === null || v === undefined ? null : BigInt(v);
     },
     /** 0 when the contract would accept the payment now, else the contract's reason. */
     async preview(contract: string, grantId: number, recipient: string, amount: bigint) {
@@ -226,6 +264,18 @@ export function createCredit(net: CreditNetwork) {
       prepare(owner, new Contract(contract).call("create_grant", addr(delegate), u64(periodSecs), u64(validFrom), termsVal(terms))),
     revokeGrantTx: (owner: string, contract: string, grantId: number, revision: number) =>
       prepare(owner, new Contract(contract).call("revoke_grant", u32(grantId), u32(revision))),
+
+    // ----- Liquidity intents: owner transactions, unsigned -----
+    openIntentTx: (owner: string, contract: string, i: { digest: string; recipient: string; target: bigint; expiresAt: bigint; grantId: number | null; grantRevision: number; accountRevision: number }) =>
+      prepare(owner, new Contract(contract).call("open_intent", addr(owner), bytes32(i.digest), addr(i.recipient), i128(i.target), u64(i.expiresAt),
+        opt(i.grantId === null ? null : u32(i.grantId)), u32(i.grantRevision), u32(i.accountRevision))),
+    reserveCashTx: (owner: string, contract: string, id: bigint, amount: bigint, ref: string) =>
+      prepare(owner, new Contract(contract).call("reserve_cash", addr(owner), u64(id), i128(amount), bytes32(ref))),
+    depositForIntentTx: (owner: string, contract: string, id: bigint, amount: bigint, ref: string) =>
+      prepare(owner, new Contract(contract).call("deposit_for_intent", u64(id), i128(amount), bytes32(ref))),
+    ownerSettleTx: (owner: string, contract: string, id: bigint) => prepare(owner, new Contract(contract).call("settle_intent", addr(owner), u64(id))),
+    cancelIntentTx: (owner: string, contract: string, id: bigint) => prepare(owner, new Contract(contract).call("cancel_intent", u64(id))),
+    releaseIntentTx: (source: string, contract: string, id: bigint) => prepare(source, new Contract(contract).call("release_intent", u64(id))),
     /** Testnet only: a USDC trustline plus a small XLM→USDC swap on the testnet DEX, for demo funds. */
     async testnetUsdcTx(owner: string, usdc: string) {
       if (net.name !== "testnet") throw new CreditError("TESTNET_ONLY", "Only on testnet.");
@@ -256,7 +306,7 @@ export function createCredit(net: CreditNetwork) {
       const expires = acct.ledgerTime + BigInt(p.ttlSecs ?? 300);
       const args = [u32(p.grantId), u32(g.revision), u32(acct.policy.revision), u64(g.nextSequence), bytes32(p.requestId), addr(p.recipient), i128(p.amount), u64(expires)];
       const tx = await prepare(delegate.publicKey(), new Contract(p.contract).call("delegate_pay", ...args), 120);
-      assertOnlyDelegatePay(tx, p.contract, args, delegate.publicKey());
+      assertOnlyDelegateCall(tx, p.contract, "delegate_pay", args, delegate.publicKey());
       tx.sign(delegate);
       const hash = Buffer.from(tx.hash()).toString("hex");
       await p.onSubmitted(hash, g.nextSequence);
@@ -265,12 +315,42 @@ export function createCredit(net: CreditNetwork) {
       const result = await confirmed(hash);
       return { hash, sequence: g.nextSequence, ledger: result?.ledger ?? null, status: result ? "CONFIRMED" as const : "UNKNOWN" as const };
     },
+
+    /**
+     * Settles one funded intent, or releases one that can no longer settle, with its grant's own key.
+     * Checks the live intent first: it must belong to this grant, and settling needs no blocker. Signs
+     * only that one call on `contract`; the delegate pays the fee and nothing else.
+     */
+    async delegateIntent(p: {
+      call: "settle_intent" | "release_intent"; contract: string; grantId: number; intentId: bigint; sealedSecret: string; key: Buffer;
+      onSubmitted: (hash: string) => Promise<void>;
+    }) {
+      const delegate = Keypair.fromSecret(openSecret(p.sealedSecret, p.key));
+      const [i, g] = await Promise.all([this.intent(p.contract, p.intentId), this.grant(p.contract, p.grantId)]);
+      if (!i) throw new CreditError("INTENT_NOT_FOUND", "No such intent on chain.");
+      if (!g || g.delegate !== delegate.publicKey() || i.grantId !== p.grantId) throw new CreditError("UNAUTHORIZED", "This signer is not the intent's delegate.");
+      if (p.call === "settle_intent" && i.blocker !== "OK") throw new CreditError(i.blocker, `The account would refuse: ${i.blocker}`);
+      const args = p.call === "settle_intent" ? [addr(delegate.publicKey()), u64(p.intentId)] : [u64(p.intentId)];
+      const tx = await prepare(delegate.publicKey(), new Contract(p.contract).call(p.call, ...args), 120);
+      assertOnlyDelegateCall(tx, p.contract, p.call, args, delegate.publicKey());
+      tx.sign(delegate);
+      const hash = Buffer.from(tx.hash()).toString("hex");
+      await p.onSubmitted(hash);
+      const sent = await server.sendTransaction(tx);
+      if (sent.status === "ERROR") throw new CreditError("TX_REJECTED", "Stellar rejected the transaction. Nothing moved.");
+      const result = await confirmed(hash);
+      return { hash, ledger: result?.ledger ?? null, status: result ? "CONFIRMED" as const : "UNKNOWN" as const };
+    },
   };
 
 }
 
 /** The one invocation the signer will sign. Anything else (other functions, contracts, ops) is refused. */
 export function assertOnlyDelegatePay(tx: Transaction, contract: string, args: xdr.ScVal[], delegate: string) {
+  assertOnlyDelegateCall(tx, contract, "delegate_pay", args, delegate);
+}
+export function assertOnlyDelegateCall(tx: Transaction, contract: string, fnName: DelegateCall, args: xdr.ScVal[], delegate: string) {
+  if (!DELEGATE_CALLS.includes(fnName)) throw new CreditError("SIGNER_REFUSED", "not a delegate call");
   if (tx.source !== delegate || tx.operations.length !== 1) throw new CreditError("SIGNER_REFUSED", "unexpected transaction shape");
   const op = tx.operations[0]!;
   if (op.type !== "invokeHostFunction") throw new CreditError("SIGNER_REFUSED", "not a contract call");
@@ -279,7 +359,7 @@ export function assertOnlyDelegatePay(tx: Transaction, contract: string, args: x
   const call = fn.invokeContract;
   const target = Address.fromScAddress(call.contractAddress).toString();
   const same = call.args.length === args.length && call.args.every((a, i) => a.equals(args[i]!));
-  if (target !== contract || String(call.functionName) !== "delegate_pay" || !same) throw new CreditError("SIGNER_REFUSED", "call does not match the approved payment");
+  if (target !== contract || String(call.functionName) !== fnName || !same) throw new CreditError("SIGNER_REFUSED", "call does not match the approved call");
   // Auth must be the delegate's own source-account auth for this one call, with no sub-invocations.
   for (const entry of (op.auth ?? []) as unknown as xdr.SorobanAuthorizationEntry[]) {
     if (entry.credentials.type !== "sorobanCredentialsSourceAccount") throw new CreditError("SIGNER_REFUSED", "unexpected authorization");

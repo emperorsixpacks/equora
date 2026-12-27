@@ -6,6 +6,7 @@
 import { Keypair, scValToNative } from "@stellar/stellar-sdk";
 import { CreditError, digest, fromRaw, sealSecret, testnetFriendbot, toRaw, validAccount, validContract, type Credit, type GrantTerms } from "./index";
 import { SHORTFALL_CODES, rank, shortfall, type FundingRoute } from "./funding";
+import { createIntentService } from "./intents";
 import type { CreditEnv, CreditStore, PaymentRow, ProposalRow } from "./store";
 
 /** Reads funding routes for a net shortfall. Supplied by the app, which knows the owner's linked wallets. */
@@ -65,7 +66,7 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
         revision: g.revision, nextSequence: g.nextSequence.toString(),
         maxPerPayment: fromRaw(g.terms.maxPerPayment), periodCap: fromRaw(g.terms.periodCap),
         lifetimeCap: g.terms.lifetimeCap === null ? null : fromRaw(g.terms.lifetimeCap),
-        windowSpent: fromRaw(g.windowSpent), lifetimeSpent: fromRaw(g.lifetimeSpent),
+        windowSpent: fromRaw(g.windowSpent), lifetimeSpent: fromRaw(g.lifetimeSpent), windowCommitted: fromRaw(g.windowCommitted),
         periodDays: Number(g.periodSecs / DAY), windowEndsAt: Number(g.windowEndsAt), validUntil: Number(g.terms.validUntil),
         expired: g.ledgerTime >= g.terms.validUntil,
         recipients: g.terms.recipients.map((a) => ({ address: a, label: names.get(a) ?? null })),
@@ -82,6 +83,7 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
     flags: o.flags,
     store,
     chain: credit,
+    intents: createIntentService(o),
 
     async list(owner: string) {
       const rows = await store.accounts(env, owner);
@@ -102,6 +104,9 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
           revision: v.policy.revision, windowCap: v.policy.windowCap === null ? null : fromRaw(v.policy.windowCap),
           windowSpent: fromRaw(v.windowSpent), windowEndsAt: Number(v.windowEndsAt), periodDays: Number(v.policy.periodSecs / DAY),
           activeGrants: v.activeGrants, ledgerTime: Number(v.ledgerTime),
+          // Liquidity intents: reserved cash belongs to open intents; free cash is everything else.
+          intents: v.intents, reserved: fromRaw(v.reserved), free: fromRaw(v.balance - v.reserved > 0n ? v.balance - v.reserved : 0n),
+          windowCommitted: fromRaw(v.windowCommitted), activeIntents: v.activeIntents,
         },
         grants: await Promise.all(grants.map((g) => grantView(a.contract, g, names))),
         recipients,

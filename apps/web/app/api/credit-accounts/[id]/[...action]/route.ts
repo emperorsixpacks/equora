@@ -11,7 +11,7 @@ async function scope(context: Context) {
   if (!UUID.test(id)) throw new BadRequest("invalid account id");
   const ids = action.filter((a) => UUID.test(a));
   // The route shape with every id replaced, e.g. "grants/:id/confirm".
-  return { id, path: action.map((a) => (UUID.test(a) ? ":id" : a)).join("/"), sub: ids[0] ?? "" };
+  return { id, path: action.map((a) => (UUID.test(a) ? ":id" : a)).join("/"), sub: ids[0] ?? "", ids };
 }
 
 /**
@@ -26,6 +26,8 @@ export const GET = (_req: Request, context: Context) => handle(async () => {
     const svc = await credit();
     if (path === "overview") return json(await svc.detail(user.stellar, id));
     if (path === "payments/:id") return json(await svc.payment(user.stellar, id, sub));
+    if (path === "intents") return json({ intents: await svc.intents.list(user.stellar, id) });
+    if (path === "intents/:id") return json(await svc.intents.get(user.stellar, id, sub));
     return json({ error: "not found" }, 404);
   } catch (e) { return creditError(e) ?? Promise.reject(e); }
 });
@@ -40,12 +42,22 @@ export const GET = (_req: Request, context: Context) => handle(async () => {
  *   payments/:id/execute               approve a request waiting for the owner; payments/:id/cancel declines it
  *   payments/:id/funding-proposals     compare funding routes for a payment waiting on funds
  *   proposals/:id/deposit-drafts       exact top-up from the owner's wallet; proposals/:id/funded { hash }; proposals/:id/decline
+ *
+ * Liquidity intents (the chain holds the obligation, reservation and settlement):
+ *   intents/drafts { recipient, amount, grant?, purpose?, ttlMinutes?, idempotencyKey }   → draft + unsigned open_intent
+ *   intents/:id/open-drafts            the unsigned open_intent again, with today's revisions
+ *   intents/:id/reserve-drafts { amount? }   reserve free cash      intents/:id/deposit-drafts { amount? }   deposit from the wallet
+ *   intents/:id/funding-plans { useTreasury?, useWallet? }   immutable quote: cash, wallet, at most one borrow leg
+ *   intents/:id/funding-plans/:id/approve { hash, option }   the owner's choice, not a signature
+ *   intents/:id/settle                 delegated: signed by the grant's key, only settle_intent; owner-only: unsigned for the owner
+ *   intents/:id/cancel-drafts          intents/:id/release-drafts
+ *   intents/:id/receipts { hash, plan? }    confirm any step; read back from chain
  */
 export const POST = (req: Request, context: Context) => handle(async () => {
   sameOrigin(req);
   const user = await session();
   if (!user) return json({ error: "Verify your wallets first." }, 401);
-  const { id, path, sub } = await scope(context);
+  const { id, path, sub, ids } = await scope(context);
   const body = await req.json().catch(() => ({}));
   const owner = user.stellar;
   try {
@@ -69,6 +81,17 @@ export const POST = (req: Request, context: Context) => handle(async () => {
       case "proposals/:id/deposit-drafts": return json(await svc.proposalDeposit(owner, id, sub));
       case "proposals/:id/funded": return json(await svc.proposalFunded(owner, id, sub, String(body.hash ?? "")));
       case "proposals/:id/decline": return json(await svc.declineProposal(owner, id, sub));
+      case "intents/drafts": return json(await svc.intents.draft(owner, id, { ...body, by: "owner" }));
+      case "intents/:id/open-drafts": return json({ xdr: await svc.intents.openTx(owner, id, sub) });
+      case "intents/:id/reserve-drafts": return json(await svc.intents.reserveTx(owner, id, sub, body.amount));
+      case "intents/:id/deposit-drafts": return json(await svc.intents.depositTx(owner, id, sub, body.amount));
+      case "intents/:id/funding-plans": return json(await svc.intents.plan(owner, id, sub,
+        fundingRouter({ owner, base: user.base, solana: user.solana, walletUsdc: () => svc.chain.usdcBalance(owner) }), body));
+      case "intents/:id/funding-plans/:id/approve": return json(await svc.intents.approve(owner, id, sub, ids[1] ?? "", body.hash, body.option));
+      case "intents/:id/settle": return json(await svc.intents.settle(owner, id, sub));
+      case "intents/:id/cancel-drafts": return json(await svc.intents.cancelTx(owner, id, sub));
+      case "intents/:id/release-drafts": return json(await svc.intents.releaseTx(owner, id, sub));
+      case "intents/:id/receipts": return json(await svc.intents.confirm(owner, id, sub, String(body.hash ?? ""), body.plan));
       default: return json({ error: "not found" }, 404);
     }
   } catch (e) { return creditError(e) ?? Promise.reject(e); }
