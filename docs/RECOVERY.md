@@ -17,7 +17,10 @@ is `contracts/credit-account/src/lib.rs`.
 | Need | Call | Notes |
 |---|---|---|
 | Read it | `get_account`, `get_policy`, `get_balance`, `get_grant --grant_id N` | Read-only, no signature. |
-| Take your USDC out | `owner_withdraw --amount <raw>` | Always open to the owner: paused or not, whatever the grants or the floor. Pays only the owner. |
+| Take your USDC out | `owner_withdraw --amount <raw>` | Always open to the owner: paused or not, whatever the grants or the floor. Pays only the owner. On accounts with intents it is limited to cash not reserved for an open intent: cancel the intent first. |
+| Read an intent | `get_intent --intent_id N`, `preview_settlement --intent_id N` | Its state, reservation, deadline, and the reason it cannot settle now (`blocker`, 0 if it can). |
+| Free an intent's cash | `cancel_intent --intent_id N` | Owner only, any unsettled intent. Its reservation returns to free cash and its budget commitment is released. Nothing is paid. |
+| Free a dead intent's cash | `release_intent --intent_id N` | Anyone, once the intent can never settle: past its deadline, or its grant revoked, expired or changed, or the account policy changed. Nothing is paid. |
 | Stop all agents now | `set_account_policy --expected_revision <r> --paused true --floor <f> --window_cap <c>` | Read `get_policy` first for `revision`, `floor` and `window_cap`, and pass them back unchanged. |
 | Stop one agent | `revoke_grant --grant_id <id> --expected_revision <r>` | Permanent. `r` is the grant's `revision` from `get_grant`. |
 
@@ -107,6 +110,10 @@ Every claim in `evidence/` names a real testnet transaction. Open it on
 `https://stellar.expert/explorer/testnet/tx/<hash>`:
 
 - `testnet-credit-account.json`: deploy, grant, delegated payment, denials, revocation.
+- `testnet-intents.json`: a 5 USDC intent reserved 2 + 3, settled once by the delegate, every refusal, a
+  third-party release after revocation and an owner cancel. `testnet-intent-service.json`,
+  `testnet-intent-api.json` and `testnet-intent-agent.json` run the same flow through the service, the HTTP API
+  and the assistant.
 - `testnet-shortfall.json`: a short payment, its funding proposal and the owner's top-up.
 - `testnet-xoxno.json`: supply, borrow, top-up, payment, full repay and full withdraw on XOXNO.
 - `testnet-risk.json`: an off-app revocation, signer recovery, a stale read, and XOXNO stress.

@@ -7,8 +7,9 @@
 <p align="center"><b>Give your agents a budget, not your keys.</b></p>
 
 <p align="center">
-  Equora is a USDC credit account on Stellar that AI agents can spend from.<br>
-  You set the rules, a Soroban contract enforces them, and the money stays yours.
+  Equora is a USDC treasury on Stellar that AI agents can spend from.<br>
+  You set the rules, a Soroban contract enforces them, and the money stays yours.<br>
+  Obligations become <b>liquidity intents</b>: cash reserved on chain, funded from any source, settled exactly once.
 </p>
 
 <p align="center">
@@ -32,9 +33,12 @@ per payment, a cap per window, an optional lifetime cap and an end date. The con
 against the grant before any USDC moves. A misbehaving agent, or a compromised Equora server, cannot spend
 past those limits, and the owner can withdraw at any time.
 
-When the account runs short, Equora finds the cash: borrow USDC against XLM on Stellar through XOXNO, or
-against tokenized stocks on Base (Morpho) or Solana (Kamino) and bring it to Stellar with Circle's CCTP. A
-rule-based monitor watches every account, loan and transfer and repairs what it safely can.
+A bill that is due becomes a **liquidity intent**: an obligation held by the contract for one payee, one exact
+amount and one deadline. Cash is reserved against it until it is fully funded, and then it settles once, in full,
+with no further owner signature. When the treasury is short, a deterministic planner funds the gap from treasury
+cash, the owner's wallet, or at most one secured loan: USDC against XLM on Stellar through XOXNO, or against
+tokenized stocks on Base (Morpho) or Solana (Kamino), brought to Stellar with Circle's CCTP. A rule-based
+monitor watches every intent, account, loan and transfer, and repairs what it safely can.
 
 ## How it works
 
@@ -76,11 +80,35 @@ The payment request is stored before it is broadcast, with an idempotency key an
 crash can never pay twice or lose track of a payment. Refusals are shown in plain words: *over this agent's
 per-payment cap*, *that vendor is not on this agent's list*, *it would dip into the protected balance*.
 
-### 4. When the account runs short
+### 4. Liquidity intents
 
-If every rule passes but the balance is too low, Equora proposes funding routes, and the owner approves one in
-their own wallet. Equora keeps every loan at or below **35% of the collateral's value**, well inside each
-protocol's own limit.
+An intent is an exact obligation stored on chain: payee, amount, deadline, and either a grant that settles it
+or the owner alone. The contract keeps the reservation and the settlement:
+
+```
+open_intent ──▶ reserve_cash / deposit_for_intent ──▶ FUNDED ──▶ settle_intent (grant key, once)
+   │ full amount committed           │ reserved cash is untouchable              │ exact amount to the fixed payee
+   ▼ against the grant's caps        ▼ by withdrawals, payments, other intents   ▼ counters move, one receipt
+                          cancel_intent (owner) · release_intent (anyone, once it can never settle)
+```
+
+| Rule | Enforced by the contract |
+| --- | --- |
+| One payee, one amount | Fixed at open. Settlement pays exactly that, once; a replay is refused. |
+| Full commitment | Opening commits the whole amount against the grant's per-payment, window and lifetime caps and the account cap, so underfunded intents cannot overbook a grant. |
+| Reservations | Cash reserved for one intent cannot be reserved again, withdrawn, paid out or spent by `delegate_pay`. |
+| All or nothing | Settlement needs the full amount reserved: no partial payouts. |
+| Deadline | Within the grant's life and its current budget windows. Past it, the intent only releases. |
+| Revocation and policy changes | Any grant or account-policy change makes open delegated intents stale: they cannot settle, and anyone can release them. |
+| Owner exit | The owner can cancel any unsettled intent and get the cash back. Nothing is paid by a cancel or a release. |
+
+### 5. When an intent is short
+
+The planner reads the chain and quotes a plan in a fixed order: free treasury cash first, then the owner's own
+Stellar USDC, then **at most one** borrow leg for the rest. Each plan is a numbered, hashed revision with every
+excluded route and its reason. The owner approves one exact revision and signs each step in their own wallet;
+the intent counts as funded only when the contract shows the full amount reserved. Equora keeps every loan at
+or below **35% of the collateral's value**, well inside each protocol's own limit.
 
 | Source | Collateral | Path to the account |
 | --- | --- | --- |
@@ -88,20 +116,24 @@ protocol's own limit.
 | **Morpho** on Base | Tokenized stocks | Borrow USDC, then burn and mint through CCTP V2. |
 | **Kamino** on Solana | xStocks | Borrow USDC, then burn and mint through CCTP V2. |
 
-### 5. Watching the risk
+### 6. Watching the risk
 
-A worker (`pnpm monitor`) scans every owner on an interval. It flags loans near liquidation or over Equora's
-cap, stale prices, idle collateral, payments that were signed but never landed, and bridge transfers that are
-blocked or slow. Where it is safe, it recovers on its own: it releases stuck signing slots, reconciles payments
+A worker (`pnpm monitor`) scans every owner on an interval. It flags intents short of funds before their
+deadline, funded intents waiting to settle, intents that must be released, loans near liquidation or over
+Equora's cap, stale prices, idle collateral, payments that were signed but never landed, and bridge transfers
+that are blocked or slow. Where it is safe, it recovers on its own: it releases stuck signing slots, reconciles payments
 that never reached the chain, and marks grants revoked outside the app. Everything else comes with exact steps.
 See [docs/RECOVERY.md](docs/RECOVERY.md).
 
-### 6. An assistant with typed tools
+### 7. An assistant with typed tools
 
-The owner can ask an assistant (Groq, `openai/gpt-oss-120b`) about their accounts. It works through seven typed,
-read-mostly tools: `get_accounts`, `get_grant`, `preview_payment`, `create_payment_request`,
-`get_payment_status`, `compare_funding_routes` and `get_position_risk`. It can draft a payment request, but a
-chat payment always waits for the owner's approval. It never sees keys and cannot sign.
+The owner can ask an assistant (Groq, `openai/gpt-oss-120b`) about their treasury. It works through eleven typed
+tools: `get_accounts`, `get_grant`, `preview_payment`, `create_payment_request`, `get_payment_status`,
+`compare_funding_routes`, `get_position_risk`, `get_liquidity_intents`, `draft_liquidity_intent`,
+`quote_funding_plan` and `settle_intent`. It can draft a payment or an intent, but the owner opens and funds
+every intent with their own signature. It can settle an intent only when the contract shows it fully funded,
+and only through that intent's grant. It sees IDs, never addresses or keys, and at most one money action runs
+per message.
 
 ## Architecture
 
@@ -141,7 +173,7 @@ flowchart LR
   W2 -- owner signs --> Base
   W3 -- owner signs --> Sol
   API --> SVC --> DB
-  SVC -- delegate_pay --> CA
+  SVC -- "delegate_pay, settle_intent" --> CA
   KEY -.-> SVC
   AG --> SVC
   W1 -- owner signs --> XO
@@ -153,18 +185,19 @@ flowchart LR
   BR --> CCTP
 ```
 
-The owner's wallets sign every owner action. The server only ever signs `delegate_pay`, with the one grant key
-it holds sealed at rest, and the contract still checks every rule.
+The owner's wallets sign every owner action. The server only ever signs three calls, `delegate_pay`,
+`settle_intent` and `release_intent`, each with the one grant key it holds sealed at rest and checked call by
+call before signing. The contract still checks every rule.
 
 ### Repository layout
 
 | Path | Contents |
 | --- | --- |
-| [`contracts/credit-account`](contracts/credit-account/src/lib.rs) | The Soroban credit-account contract and its tests. |
+| [`contracts/credit-account`](contracts/credit-account/src/lib.rs) | The Soroban treasury contract: grants, liquidity intents, and their tests. |
 | [`contracts/spending-vault`](contracts/spending-vault/src/lib.rs) | The earlier single-delegate vault, kept for reference. |
 | [`apps/web`](apps/web) | Next.js 16 app: home, accounts console, markets, Base, Solana, transfers, API routes. |
 | [`apps/worker`](apps/worker/src) | Bridge worker (`main.ts`) and risk monitor (`monitor.ts`). |
-| [`packages/credit`](packages/credit/src) | Credit service, Postgres store, funding routes, monitor and recovery. |
+| [`packages/credit`](packages/credit/src) | Credit and intent services, funding planner, Postgres store, monitor and recovery. |
 | [`packages/lending`](packages/lending/src) | Morpho, Kamino and XOXNO adapters. |
 | [`packages/risk`](packages/risk/src) | Rule-based risk: alerts, stress scenarios, per-protocol checks. |
 | [`packages/bridge`](packages/bridge/src) | CCTP V2 between Base, Solana and Stellar. |
@@ -180,6 +213,10 @@ record to [`evidence/`](evidence). Links go to Stellar Expert.
 
 | Flow | Script | Evidence |
 | --- | --- | --- |
+| **Intents, contract:** 5 USDC intent, 2 reserved + 3 deposited, delegate settles; underfunded, replay, stranger, reserved withdrawal and post-revoke settles refused; release and cancel | `pnpm test:intents` | [testnet-intents.json](evidence/testnet-intents.json), settle [`fbf8…7279`](https://stellar.expert/explorer/testnet/tx/fbf8b2265e13ffb5a816825be7912494c76e0d9b40429ccc529af2cfe43c7279) |
+| **Intents, service:** planner quotes 2 cash + 3 wallet, owner approves the hash, sealed grant key settles, idempotent replay | `pnpm test:intent-service` | [testnet-intent-service.json](evidence/testnet-intent-service.json), settle [`47cb…7f5c`](https://stellar.expert/explorer/testnet/tx/47cbfe545770d33f94f1971092142db374d34596b8f6bb812589fdb78fd47f5c) |
+| **Intents, HTTP API:** the same flow signed in with both wallets, with every live route quoted and excluded routes explained | `pnpm test:intent-api` | [testnet-intent-api.json](evidence/testnet-intent-api.json), settle [`bf6b…0c13`](https://stellar.expert/explorer/testnet/tx/bf6b17958fc8c4bd0720ec75c3bcf58159a33d95b7c2f9fc88cf9016b0e30c13) |
+| **Intents, assistant:** drafted, planned and settled from plain-language requests; injection attempt moves nothing | `pnpm test:intent-agent` | [testnet-intent-agent.json](evidence/testnet-intent-agent.json), settle [`3875…a08d`](https://stellar.expert/explorer/testnet/tx/38757a2237f54d22dc3c0f25b971c43bc4ddc2848645a718aec582f962caa08d) |
 | Contract: grants, caps, refusals, revoke, owner withdraw | `pnpm test:credit-account` | [testnet-credit-account.json](evidence/testnet-credit-account.json), contract [`CCUC…LTMY`](https://stellar.expert/explorer/testnet/contract/CCUCEFWNVKTHKCCIMPRXTCKRTKYB77WNZG7CBPOU7JYUPFEHO5JILTMY) |
 | Service and API: drafts, idempotent payments, reconciliation | `pnpm test:credit-service`, `pnpm test:credit-api` | [testnet-credit-service.json](evidence/testnet-credit-service.json) |
 | Assistant with real tool calls | `pnpm test:agent` | [testnet-agent-run.json](evidence/testnet-agent-run.json) |
@@ -239,9 +276,9 @@ All settings live in `apps/web/.env.local`. The full list, with comments, is in 
 ## Testing
 
 ```sh
-pnpm test              # unit tests: 16 files, 112 tests
+pnpm test              # unit tests: 17 files, 123 tests
 pnpm typecheck         # root and web app
-pnpm test:contract     # Soroban contract tests (cargo)
+pnpm test:contract     # Soroban contract tests (cargo): 32 tests, 11 on intents
 pnpm test:db           # store and worker tests against Postgres
 pnpm test:fork         # Morpho lifecycle on a local Base fork (Foundry)
 ```
@@ -254,7 +291,10 @@ The live runs in [Proof on testnet](#proof-on-testnet) need throwaway keys in a 
 - **Non-custodial.** The owner's wallets sign every owner action: creating accounts, grants, deposits,
   withdrawals, policy changes, loans. Equora's server never signs for the owner.
 - **One narrow server key per grant.** Each grant's delegate key is generated server-side, sealed with
-  AES-256-GCM, and only ever used to sign `delegate_pay`. It is never sent to the browser, the assistant or logs.
+  AES-256-GCM, and only ever used to sign `delegate_pay`, `settle_intent` or `release_intent` for its own grant.
+  It is never sent to the browser, the assistant or logs.
+- **Exact settlement.** An intent pays its fixed amount to its fixed payee once. Its digest binds the network,
+  treasury, payee, amount, deadline, grant and request; reserved cash cannot be spent any other way.
 - **The contract is the authority.** Vendors, caps, windows, end dates, the floor and pause are checked on chain.
   The app previews every payment, but a bypassed app still cannot overspend.
 - **Money is never locked.** Owner withdraw ignores pause and the floor. Repay and withdraw on lending protocols
@@ -266,12 +306,22 @@ The live runs in [Proof on testnet](#proof-on-testnet) need throwaway keys in a 
 
 ## Status and limitations
 
+What V4 asked for and what is built is tracked in [docs/V4-STATUS.md](docs/V4-STATUS.md).
+
 - **Testnet first.** Credit accounts, agent payments, XOXNO borrowing and transfers run on test networks. A small
   mainnet pilot exists behind the switch above.
 - **Not audited.** Neither contract has had a third-party audit.
 - **Monitor is rule-based.** No model makes risk decisions; the assistant only explains and drafts.
 - **Fixed windows.** Window caps reset at window boundaries, so a full cap can be spent just before and again just
-  after one.
+  after one. A delegated intent's deadline must fall inside the current window.
+- **Intents need a new account.** Accounts deployed before intents keep working for grants and payments but
+  cannot hold intents.
+- **Loans fund intents through the owner's wallet.** A loan lands in the owner's wallet and is then deposited into
+  the intent, each step signed by the owner. On testnet only XOXNO can do this: Morpho and Kamino are mainnet
+  markets, so the planner lists them as excluded for a testnet treasury.
+- **No event indexer yet.** An intent's state, reservation and blockers are read live from the contract, and each
+  step's receipt is confirmed by reading its transaction back from Stellar. A step signed outside the app shows
+  in the figures at once but not in the receipts list.
 - **Public RPCs** are used when no RPC URL is set. They are slow and rate limited, especially on Solana.
 
 ## Built with
