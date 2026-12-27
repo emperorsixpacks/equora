@@ -1,0 +1,92 @@
+{
+  "network": "stellar testnet",
+  "ranAt": "2026-12-27T01:22:46.007Z",
+  "creditAccount": "CA7WHJ2LY2JJF5DZFOETGXZAWC52EAK52QV6VL7C5ZHTGJ7R2LXKPLMY",
+  "xoxnoAccount": "409",
+  "note": "Rule-based monitor; no model involved. Fixture rows for cases 2 and 3 were inserted into the app database to simulate a crashed signer and a transaction that never reached the network; every on-chain effect is a real testnet transaction.",
+  "transactions": {
+    "revokeOutsideApp": "8606a7bd2f732ea73c84588d732fe266496e070d3875f52cbedb5ed2b028ddd7",
+    "recoveredPayment": "8d6eabd2b202743903c41e7142a037a9060844572d0aa96e9211aa340090a25d",
+    "xoxnoSupply": "979af4bac35c9d9c4638cc482358d37ccd211787f4b11a18d42180b034afe68a",
+    "xoxnoBorrow": "d85282badaddcd12ae892a4ddd3ea33f16316a5fb5c92b35589bb2c706813e94",
+    "xoxnoRepay": "b9ef15788c667897ff3eb4d36ec9068f10dd9475c83e09658036696763d242d5",
+    "xoxnoWithdraw": "793cd60b5e0c4984ebdf90465009ccf149e02bbb84144cb2774ef35d0c153e03"
+  },
+  "steps": [
+    {
+      "check": "revoked on chain behind the app: the contract refuses the agent's payment",
+      "reason": "GRANT_REVOKED"
+    },
+    {
+      "check": "monitor marks the grant revoked so its key is never used again",
+      "recovered": [
+        {
+          "kind": "grant",
+          "id": "9f8f8af1-d85a-47ef-9b08-d7a8246bd14e",
+          "account": "2c7f99ef-b05e-481c-ac02-ab1072cb9578",
+          "from": "active",
+          "to": "revoked",
+          "reason": "REVOKED_ON_CHAIN"
+        }
+      ]
+    },
+    {
+      "check": "interrupted signer: the claim goes back to the owner, not retried"
+    },
+    {
+      "check": "the monitor asks the owner to approve it"
+    },
+    {
+      "check": "approved once, paid exactly once (a second approval returns the same receipt)",
+      "tx": "8d6eabd2b202743903c41e7142a037a9060844572d0aa96e9211aa340090a25d"
+    },
+    {
+      "check": "a transaction that provably never landed is failed"
+    },
+    {
+      "check": "a recent unknown stays unknown, with a warning not to pay it again"
+    },
+    {
+      "check": "dead RPC: findings say the data is unreadable, and none of the earlier ones are cleared",
+      "worker": "monitor GDDO3U…: 19 open (0 danger), 0 recovered, 18 failed reads"
+    },
+    {
+      "check": "the next good read clears the stale findings"
+    },
+    {
+      "check": "XOXNO loan: health, room for XLM to fall, and three hypothetical stress rows",
+      "health": "2786410386910159254",
+      "ltvBps": "2695",
+      "stress": [
+        {
+          "dropBps": "1000",
+          "healthWad": "2507769348219143330",
+          "liquidatable": false,
+          "repayToSurvive": "0"
+        },
+        {
+          "dropBps": "2000",
+          "healthWad": "2229128309528127404",
+          "liquidatable": false,
+          "repayToSurvive": "0"
+        },
+        {
+          "dropBps": "3000",
+          "healthWad": "1950487270837111478",
+          "liquidatable": false,
+          "repayToSurvive": "0"
+        }
+      ]
+    },
+    {
+      "check": "after repaying, the monitor offers withdrawing all XLM"
+    },
+    {
+      "check": "position closed: its findings are resolved"
+    },
+    {
+      "check": "background worker ran without the model key or signer key",
+      "worker": "monitor GDDO3U…: 1 open (0 danger), 0 recovered, 0 failed reads"
+    }
+  ]
+}
