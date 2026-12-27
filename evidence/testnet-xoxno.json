@@ -1,0 +1,106 @@
+{
+  "network": "stellar testnet",
+  "ranAt": "2026-12-27T00:46:01.764Z",
+  "creditAccount": "CAE7BJDKHEMV5YYGJNENDFHZLJYH4ZCEHF6LGIHTQUSTYWETAJ4F4A27",
+  "xoxnoAccount": "407",
+  "deployment": {
+    "controller": "CCXRWJ6SIU2WPFEGLFGJVITPL57QAYIMIO6OAM2NBGNDQSSCK2FFV3F3",
+    "pool": "CBSGF6QOQAMPFBEVSYPEQHSZRIHJ6RCGUPCRDMUX36DEKRWFAO2PZB5A",
+    "xlm": "CDLZFC3SYJYDZT7K67VZ75HPJVIEUVNIXF47ZG2FB2RMQQVU2HHGCYSC",
+    "usdc": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA"
+  },
+  "note": "XOXNO's testnet market borrows Circle testnet USDC, the asset the credit account holds, so the loan funds the payment with no bridge. Every transaction was built unsigned by the app and signed by the owner's throwaway testnet key.",
+  "transactions": {
+    "supply": "929c8a73ba10323d08b9c083639d4633f700fa253f7f2a5d34b8df35074e133b",
+    "borrow": "8d234024d811690983dc24d54b3c54fe218b5259964bd6911fcd5f5d760778cc",
+    "deposit": "557bfa5a760b6b10cc4a39f81adcb26d67c684138e4c7f690718f2008cea2091",
+    "payment": "75d623006d354e4f7230ddb068ee9991609617cefd9bd7d6eabe571ddc6d4a59",
+    "repay": "7cc4ccf3aad321a93f681df172d4924738aafc3010b5c883f9a11c4aa618e624",
+    "withdraw": "db037d04c91111be623aa728ec9fc383a5e1f195e92d2e55a726bcb4214ce1d0"
+  },
+  "steps": [
+    {
+      "check": "XOXNO testnet market read on chain: XLM collateral and USDC borrowing open, prices fresh",
+      "controller": "CCXRWJ6SIU2WPFEGLFGJVITPL57QAYIMIO6OAM2NBGNDQSSCK2FFV3F3",
+      "pool": "CBSGF6QOQAMPFBEVSYPEQHSZRIHJ6RCGUPCRDMUX36DEKRWFAO2PZB5A",
+      "ledger": 6461718,
+      "xlmLtvBps": 6847,
+      "xlmLiquidationBps": 7512,
+      "xlmPriceWad": "115557955000000000",
+      "minCollateralUsdWad": "5000000000000000000",
+      "borrowApy": 0.015548668473567898
+    },
+    {
+      "check": "6 USDC expense waits as needs_funds"
+    },
+    {
+      "check": "shortfall is 4 USDC"
+    },
+    {
+      "check": "XOXNO route is usable in app on testnet, no bridge",
+      "steps": [
+        "Supply 98.8840874 XLM to XOXNO Blue Chip (opens a new account)",
+        "Borrow 4 USDC to your own Stellar wallet",
+        "Deposit it into the credit account, then approve the payment",
+        "Repay XOXNO on Stellar whenever you like"
+      ],
+      "risks": [
+        "Variable rate.",
+        "XOXNO can liquidate your XLM if its price falls to about $0.0538; Equora cannot stop that.",
+        "Projected health factor 2.15 under Equora's 35% cap."
+      ],
+      "source": "Stellar RPC ledger 6461726, XOXNO controller; rate from XOXNO indexer",
+      "blockers": []
+    },
+    {
+      "check": "borrowing with no collateral is refused by the quote",
+      "xlmNeeded": "988840874",
+      "blockers": [
+        "XOXNO needs at least $5.00 of LTV-weighted collateral before any debt.",
+        "Over Equora's 35% cap: supply 98.8840874 more XLM or borrow less.",
+        "Over XOXNO's own borrowing limit."
+      ]
+    },
+    {
+      "check": "with the quoted XLM the borrow fits Equora's 35% cap",
+      "supplyXlm": "99.8840874",
+      "ltvBps": 3464,
+      "healthWad": "2167990782463726868",
+      "liquidationPriceWad": "53301866380021579"
+    },
+    {
+      "check": "someone else's XOXNO account is refused",
+      "code": "NOT_OWNER"
+    },
+    {
+      "check": "XLM supplied; a new XOXNO account is found through the owner's position NFT",
+      "account": "407",
+      "collateralXlm": "998840874"
+    },
+    {
+      "check": "borrowing 40 USDC on that collateral is refused (Equora's 35% cap)",
+      "error": "Over Equora's 35% cap: supply 888.956786 more XLM or borrow less."
+    },
+    {
+      "check": "borrowed 4 USDC to the owner's own wallet",
+      "debtUsdc": "40000000",
+      "healthWad": "2167990785685855260"
+    },
+    {
+      "check": "withdrawing all collateral with debt open is refused"
+    },
+    {
+      "check": "proposal funded with the borrowed USDC, verified on chain"
+    },
+    {
+      "check": "the 6 USDC expense paid",
+      "tx": "75d623006d354e4f7230ddb068ee9991609617cefd9bd7d6eabe571ddc6d4a59"
+    },
+    {
+      "check": "repaid in full; debt is zero on chain"
+    },
+    {
+      "check": "all XLM withdrawn; nothing left at XOXNO"
+    }
+  ]
+}

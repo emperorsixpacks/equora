@@ -1,8 +1,8 @@
 {
   "network": "stellar testnet",
-  "ranAt": "2026-12-27T00:27:15.943Z",
-  "contract": "CDHY4UUZL2JACPJ6GRHXGO72II2FBPAVHATX2INW27ELG3A7L6MGEXFZ",
-  "note": "Owner-funded top-up from the owner's wallet. Loan routes are quotes only here: they are on mainnet and this account is on testnet. Nothing was borrowed.",
+  "ranAt": "2026-12-27T00:49:51.649Z",
+  "contract": "CBGROBC5PXQNKGTI4G7WCCQLTY42GS37YHJ3HEO4GY253KYNMUWT2PK6",
+  "note": "Owner-funded top-up from the owner's wallet. The bridged loan routes are quotes only here (they are on mainnet; this account is on testnet). XOXNO on testnet is usable and is exercised in testnet-xoxno.json. Nothing was borrowed in this run.",
   "steps": [
     {
       "check": "7 USDC expense waits as needs_funds",
@@ -27,23 +27,20 @@
     {
       "route": "xoxno",
       "fees": "0",
-      "apy": 0.030960901301186262,
-      "blockers": [
-        "Your credit account is on Stellar testnet; this loan is on mainnet, so its USDC cannot reach it.",
-        "Borrowing on XOXNO from inside Equora is not live yet; this is a quote for comparison."
-      ],
-      "source": "XOXNO API, ledger 66206855"
+      "apy": 0.015548669249554206,
+      "blockers": [],
+      "source": "Stellar RPC ledger 6461775, XOXNO controller; rate from XOXNO indexer"
     },
     {
       "route": "base-morpho",
       "fees": "0",
-      "apy": 0.05060398576485152,
+      "apy": 0.05060241932541103,
       "blockers": [
         "Your credit account is on Stellar testnet; this loan is on mainnet, so its USDC cannot reach it.",
         "exceeds the market's liquidation LTV",
         "exceeds Equora's LTV cap"
       ],
-      "source": "Base block 75704076, Circle fee API"
+      "source": "Base block 75710825, Circle fee API"
     },
     {
       "route": "solana-kamino",
@@ -52,12 +49,13 @@
       "blockers": [
         "Your credit account is on Stellar testnet; this loan is on mainnet, so its USDC cannot reach it.",
         "Link a Solana wallet first.",
-        "Kamino borrowing is switched off on this deployment."
+        "Kamino borrowing is switched off on this deployment.",
+        "the price is 35 minutes old"
       ],
-      "source": "Kamino, Solana slot 486396377"
+      "source": "Kamino, Solana slot 486402647"
     },
     {
-      "check": "mainnet loan routes are labelled unusable for a testnet account"
+      "check": "mainnet bridge routes are labelled unusable for a testnet account"
     },
     {
       "check": "asking again returns the same open proposal"
@@ -70,11 +68,11 @@
     },
     {
       "check": "proposal funded, verified on chain",
-      "tx": "4c5a1397c489956e11cc7ef1db94d350fa75226da3d1338f62c66827f6c8b5c4"
+      "tx": "7f164e0e775a5d9a9e85f753206df73073ecfc9153682c20a80354e2ce2ac922"
     },
     {
       "check": "the 7 USDC expense paid with the grant key",
-      "tx": "048c8ef806784e13ee23dffb4b72322c6c2811c2d9f2181565d7ef08718f42e4"
+      "tx": "c626f32ab941f6c85b64fd0431b5b5abc1bc43af5fa6a47b61cf72cb424c3a47"
     },
     {
       "check": "balance back at the protected floor (1 USDC)"
@@ -84,7 +82,7 @@
     },
     {
       "check": "agent produced a funding proposal for the owner",
-      "answer": "The payment request for 3 USDC from grant G1 to vendor V1 has been created and is waiting for funds. It shows a 3 USDC shortfall. The only usable route to cover it is **Deposit from your Stellar wallet** (no fees). Other borrowing routes are unavailable for your test‑net account. Let me know how you’d like to fund it."
+      "answer": "The payment request for 3 USDC to V1 (Cloud 249c) from grant G1 has been created and is waiting for funds. It needs the full 3 USDC. You can cover the shortfall by:\n\n* Depositing 3 USDC from your Stellar wallet (no fee), or  \n* Borrowing natively on Stellar via XOXNO (≈1.55 % APY, ~0.0038 USDC interest for 30 days, no fee).\n\nOther borrowing routes are unavailable. Let me know how you’d like to fund it."
     },
     {
       "check": "agent moved no money"

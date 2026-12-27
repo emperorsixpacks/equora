@@ -88,7 +88,7 @@ expect(["wallet", "xoxno", "base-morpho", "solana-kamino"].every((i) => ids.incl
 const wallet = prop.routes.find((r: any) => r.id === "wallet");
 expect(wallet.blockers.length === 0 && ids[0] === "wallet", "owner's wallet is the usable route, ranked first");
 for (const r of prop.routes.filter((x: any) => x.id !== "wallet")) log.push({ route: r.id, fees: r.fees, apy: r.borrowApy, blockers: r.blockers, source: r.source });
-expect(prop.routes.filter((r: any) => r.id !== "wallet").every((r: any) => r.blockers.length > 0), "mainnet loan routes are labelled unusable for a testnet account");
+expect(prop.routes.filter((r: any) => r.settlement === "CCTP").every((r: any) => r.blockers.length > 0), "mainnet bridge routes are labelled unusable for a testnet account");
 expect((await ok(`${base}/payments/${req.id}/funding-proposals`, {})).id === prop.id, "asking again returns the same open proposal");
 const early = await ok(`${base}/payments/${req.id}/execute`, {});
 expect(early.status === "needs_funds", "approving before funding still waits; nothing paid");
@@ -132,7 +132,7 @@ await ok(`${base}/grants/${g.grant}/revoke-confirm`, { hash: await sign(rv.xdr) 
 await sign((await ok(`${base}/withdraw-drafts`, { amount: "1" })).xdr);
 writeFileSync("evidence/testnet-shortfall.json", JSON.stringify({
   network: "stellar testnet", ranAt: new Date().toISOString(), contract: acct.contract,
-  note: "Owner-funded top-up from the owner's wallet. Loan routes are quotes only here: they are on mainnet and this account is on testnet. Nothing was borrowed.",
+  note: "Owner-funded top-up from the owner's wallet. The bridged loan routes are quotes only here (they are on mainnet; this account is on testnet). XOXNO on testnet is usable and is exercised in testnet-xoxno.json. Nothing was borrowed in this run.",
   steps: log,
 }, null, 2) + "\n");
 console.log("\nshortfall checks passed");
