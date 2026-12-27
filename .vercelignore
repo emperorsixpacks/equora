@@ -1,0 +1,12 @@
+# Never upload local secrets or build output; Vercel's own environment variables are used instead.
+.env
+.env.*
+**/.env
+**/.env.*
+.vercel
+.tools
+node_modules
+**/node_modules
+**/.next
+contracts/target
+target

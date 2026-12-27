@@ -11,3 +11,4 @@ contracts/**/test_snapshots/
 .tools/
 *.tsbuildinfo
 next-env.d.ts
+.vercel
