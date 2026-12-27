@@ -14,7 +14,7 @@ import { CreditError, allows, digest, fromRaw, toRaw, validAccount } from "./ind
 import type { CreditService, Router } from "./service";
 import type { AccountRow, AlertInput, ObligationRow, OccurrenceRow } from "./store";
 import {
-  ROUTES, assess, dueDates, obligationMessage, occurrenceKey, policyFromJson, policyJson, policyMessage, validatePolicy, verifyStellarMessage,
+  ROUTES, amountMessage, assess, dueDates, obligationMessage, occurrenceKey, policyFromJson, policyJson, policyMessage, validatePolicy, verifyStellarMessage,
   type Action, type OperatingPolicy, type Snapshot,
 } from "./treasury";
 
@@ -86,7 +86,12 @@ export function createTreasuryAgent(d: AgentDeps) {
     }
   }
 
-  const occurrenceView = (o: OccurrenceRow) => ({ id: o.id, seq: o.seq, dueAt: o.dueAt, status: o.status, reason: o.reason, intent: o.intentRow, updatedAt: o.updatedAt });
+  const occurrenceView = (o: OccurrenceRow) => ({
+    id: o.id, seq: o.seq, dueAt: o.dueAt, status: o.status, reason: o.reason, intent: o.intentRow, updatedAt: o.updatedAt,
+    amount: o.amount === null ? null : fromRaw(BigInt(o.amount)), amountSetAt: o.amountSetAt,
+  });
+  /** What one occurrence pays: the bill's amount, or for a variable bill the owner's signed amount (null until signed). */
+  const payable = (ob: ObligationRow, o: OccurrenceRow) => (ob.variable ? (o.amount === null ? null : BigInt(o.amount)) : BigInt(ob.amount));
 
   // ----- One cycle -----
 
@@ -137,7 +142,7 @@ export function createTreasuryAgent(d: AgentDeps) {
           const ob = byId.get(o.obligationId)!;
           return {
             id: o.id, dueAt: BigInt(Math.floor(Date.parse(o.dueAt) / 1000)), status: o.status as "scheduled" | "open" | "blocked", intentRow: o.intentRow,
-            obligation: { amount: BigInt(ob.amount), recipient: ob.recipient, grantRow: ob.grantRow, leadMinutes: ob.leadMinutes, graceMinutes: ob.graceMinutes, label: ob.label },
+            obligation: { amount: payable(ob, o), cap: BigInt(ob.amount), recipient: ob.recipient, grantRow: ob.grantRow, leadMinutes: ob.leadMinutes, graceMinutes: ob.graceMinutes, label: ob.label },
           };
         }),
         grants, intents,
@@ -195,6 +200,9 @@ export function createTreasuryAgent(d: AgentDeps) {
     for (const o of await store.liveOccurrences(a.id)) {
       const ob = obligations.get(o.obligationId);
       if (!ob) continue;
+      // A variable bill with no signed amount: raised a day before it may open, so there is time to sign.
+      if (ob.variable && o.amount === null && !o.intentRow && o.status === "scheduled" && Date.parse(o.dueAt) - ob.leadMinutes * 60_000 - 86_400_000 <= now)
+        out.push({ key: `amount-needed:${o.id}`, kind: "amount-needed", severity: "warning", title: `Set the amount for ${ob.label}`, detail: `Due ${o.dueAt.slice(0, 16).replace("T", " ")} UTC, up to ${fromRaw(BigInt(ob.amount))} USDC. The agent pays nothing until you sign the exact amount.` });
       if (o.status === "blocked") out.push({ key: `blocked:${o.id}:${o.reason}`, kind: "blocked", severity: "danger", title: `${ob.label} cannot be paid`, detail: `${(o.reason ?? "BLOCKED").toLowerCase().replaceAll("_", " ")}. Fix the grant or pause the bill.` });
       const g = grants[ob.grantRow];
       const until = g ? Number(g.terms.validUntil) * 1000 : null;
@@ -227,7 +235,7 @@ export function createTreasuryAgent(d: AgentDeps) {
         const ttlMinutes = Math.max(5, Math.ceil((Number(act.deadline) - Math.floor(Date.now() / 1000)) / 60));
         // The idempotency key comes from the occurrence key: a retry finds the same draft and digest.
         const draft = await svc.intents.draft(a.owner, a.id, {
-          grant: g.id, recipient: ob.recipient, amount: fromRaw(BigInt(ob.amount)), purpose: ob.label, ttlMinutes,
+          grant: g.id, recipient: ob.recipient, amount: fromRaw(act.amount), purpose: ob.label, ttlMinutes,
           idempotencyKey: `occ-${o.key.slice(0, 40)}`, by: "agent",
         });
         const row = (await store.intent(a.id, draft.intent.id))!;
@@ -247,7 +255,7 @@ export function createTreasuryAgent(d: AgentDeps) {
           await store.setIntent(row.id, { status: "open", intentId: onChain!, reason: null });
         } else await svc.intents.confirm(a.owner, a.id, row.id, hash);
         await store.setOccurrence(o.id, { status: "open", reason: null });
-        note({ action: "open", occurrence: o.id, ok: true, detail: `Opened ${fromRaw(BigInt(ob.amount))} USDC to ${ob.label}; the full amount is committed against the grant.`, tx: hash ?? undefined });
+        note({ action: "open", occurrence: o.id, ok: true, detail: `Opened ${fromRaw(act.amount)} USDC to ${ob.label}; the full amount is committed against the grant.`, tx: hash ?? undefined });
         return "acted";
       }
 
@@ -305,6 +313,24 @@ export function createTreasuryAgent(d: AgentDeps) {
     }
     return "none";
   }
+
+  async function variableOccurrence(owner: string, id: string, occurrenceId: string, value: unknown) {
+    const a = await ownAccount(owner, id);
+    const o = await store.occurrence(a.id, occurrenceId);
+    const ob = o && (await store.obligation(a.id, o.obligationId));
+    if (!o || !ob) throw new CreditError("NOT_FOUND", "No such payment.");
+    if (!ob.variable) throw new CreditError("FIXED_AMOUNT", "This bill has a fixed amount.");
+    if (ob.status !== "active") throw new CreditError("BILL_PAUSED", "This bill is paused.");
+    if (o.intentRow || !["scheduled", "blocked"].includes(o.status)) throw new CreditError("ALREADY_OPEN", "The agent already opened this payment; its amount can no longer change.");
+    if (Date.parse(o.dueAt) + ob.graceMinutes * 60_000 - 5 * 60_000 <= Date.now()) throw new CreditError("MISSED_DEADLINE", "This payment's deadline has passed.");
+    let amount: bigint;
+    try { amount = toRaw(String(value ?? "")); } catch { throw new CreditError("INVALID_INPUT", "The amount must be a USDC amount."); }
+    if (amount <= 0n) throw new CreditError("INVALID_INPUT", "The amount must be above zero. Skip the payment if nothing is owed.");
+    if (amount > BigInt(ob.amount)) throw new CreditError("OVER_BILL_CAP", `This bill allows at most ${fromRaw(BigInt(ob.amount))} USDC per payment.`);
+    return { a, ob, o, amount };
+  }
+  const amountText = (a: AccountRow, ob: ObligationRow, o: OccurrenceRow, amount: bigint) =>
+    amountMessage({ origin: d.origin, network, contract: a.contract, label: ob.label, recipient: ob.recipient, dueAt: new Date(o.dueAt), key: o.key, amount, cap: BigInt(ob.amount) });
 
   /** Only the routes the owner's policy allows, and never a route the policy forbids by debt. */
   function filterRoutes(router: Router, policy: OperatingPolicy): Router {
@@ -373,7 +399,7 @@ export function createTreasuryAgent(d: AgentDeps) {
           windowLeft: g ? fromRaw(g.terms.periodCap - g.windowSpent - g.windowCommitted) : null,
         })),
         obligations: await Promise.all(obligations.map(async (o) => ({
-          id: o.id, label: o.label, recipient: o.recipient, amount: fromRaw(BigInt(o.amount)), grant: o.grantRow, firstDueAt: o.firstDueAt,
+          id: o.id, label: o.label, recipient: o.recipient, amount: fromRaw(BigInt(o.amount)), variable: o.variable, grant: o.grantRow, firstDueAt: o.firstDueAt,
           intervalDays: o.intervalDays, maxOccurrences: o.maxOccurrences, leadMinutes: o.leadMinutes, graceMinutes: o.graceMinutes, status: o.status,
           approvedAt: o.approvedAt, occurrences: (await store.occurrences(o.id)).map(occurrenceView),
         }))),
@@ -413,6 +439,8 @@ export function createTreasuryAgent(d: AgentDeps) {
       if (cg.terms.actions === null) throw new CreditError("ACCOUNT_TOO_OLD", "This account was made before per-action grants. Create a new account for the agent.");
       if (!allows(cg.terms, "settle")) throw new CreditError("GRANT_CANNOT_SETTLE", "That grant cannot settle intents. Give the agent a grant with OPEN, RESERVE and SETTLE.");
       if (!validAccount(input.recipient) || !cg.terms.recipients.includes(input.recipient as string)) throw new CreditError("RECIPIENT_NOT_ALLOWED", "The payee must be one of the grant's recipients.");
+      const variable = input.variable === true;
+      // For a variable bill this is the cap: no single payment may be more.
       const amount = toRaw(String(input.amount ?? ""));
       if (amount > cg.terms.maxPerPayment) throw new CreditError("PER_PAYMENT_LIMIT", `The grant allows at most ${fromRaw(cg.terms.maxPerPayment)} USDC per payment.`);
       const firstDueAt = new Date(String(input.firstDueAt ?? ""));
@@ -423,6 +451,7 @@ export function createTreasuryAgent(d: AgentDeps) {
         maxOccurrences: intervalDays === null ? 1 : int(input.maxOccurrences, 4, 1, 52, "The number of payments"),
         leadMinutes: int(input.leadMinutes, 60, 0, 7 * 24 * 60, "The lead time in minutes"),
         graceMinutes: int(input.graceMinutes, 60, 10, 7 * 24 * 60, "The grace period in minutes"),
+        ...(variable ? { variable: true } : {}),
       };
       const row = (await store.addObligation({ accountId: a.id, grantRow: g.id, ...terms, message: obligationMessage({ origin: d.origin, network, contract: a.contract, terms }) }))!;
       return { draft: row.id, message: row.message };
@@ -444,6 +473,32 @@ export function createTreasuryAgent(d: AgentDeps) {
       if (!row || row.status === "draft") throw new CreditError("NOT_FOUND", "No such obligation.");
       for (const o of await store.occurrences(row.id)) if (o.status === "scheduled" || (o.status === "blocked" && !o.intentRow)) await store.setOccurrence(o.id, { status: "skipped", reason: "OWNER_PAUSED" });
       return store.setObligation(row.id, "paused");
+    },
+
+    /**
+     * A variable bill's amount for one occurrence: the exact text to sign. Nothing is recorded until the
+     * owner's signature over this text comes back to `amountConfirm`.
+     */
+    async amountDraft(owner: string, id: string, occurrenceId: string, value: unknown) {
+      const { a, ob, o, amount } = await variableOccurrence(owner, id, occurrenceId, value);
+      return { occurrence: o.id, amount: fromRaw(amount), message: amountText(a, ob, o, amount) };
+    },
+    async amountConfirm(owner: string, id: string, occurrenceId: string, value: unknown, signature: unknown) {
+      const { a, ob, o, amount } = await variableOccurrence(owner, id, occurrenceId, value);
+      const message = amountText(a, ob, o, amount);
+      if (!verifyStellarMessage(owner, message, signature)) throw new CreditError("BAD_SIGNATURE", "That is not your Stellar wallet's signature over this amount.");
+      const done = await store.setOccurrenceAmount(o.id, amount, message, signature as string);
+      if (!done) throw new CreditError("ALREADY_OPEN", "The agent already opened this payment; its amount can no longer change.");
+      await store.wakeAgent(a.id, "amount-signed");
+      return occurrenceView(done);
+    },
+    /** The owner skips one payment (nothing owed this time). Only before it opens. */
+    async skipOccurrence(owner: string, id: string, occurrenceId: string) {
+      const a = await ownAccount(owner, id);
+      const o = await store.occurrence(a.id, occurrenceId);
+      if (!o) throw new CreditError("NOT_FOUND", "No such payment.");
+      if (o.intentRow || !["scheduled", "blocked"].includes(o.status)) throw new CreditError("ALREADY_OPEN", "This payment is already open; cancel its intent instead.");
+      return occurrenceView((await store.setOccurrence(o.id, { status: "skipped", reason: "OWNER_SKIPPED" }))!);
     },
 
     /** Asks for a run on the next clock tick. It does nothing itself; the scheduler acts within the signed policy. */

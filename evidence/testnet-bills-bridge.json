@@ -1,0 +1,206 @@
+{
+  "observedAt": "2026-12-27T23:39:25.074Z",
+  "network": "stellar-testnet and base-sepolia",
+  "app": "local dev server, its Postgres and the local bridge worker",
+  "contract": "CCMGL5UM5TIU3RLVVL2EBI6SMEUFJWSBO625VHVZFTBF5FLRDID4V62I",
+  "burnTx": "0x566d805c052acf9c804882e5d83b4e914e4cab733d41862b260d44432e453547",
+  "mintTx": "b824318d8f26160377342d2b1b2de9cef2c25fe325392e0e87a0cd863b6cec0e",
+  "depositTx": "060f2a3e61442f4079cf3c3d53ee5e0153113cd6958ea126f7c4fb96bad32623",
+  "settleTx": "e111ec9ba070a5fe38a8a90b0510bbc06c28e07689e4b6c844d26ec5894248dd",
+  "variableBill": {
+    "openTx": "a10382f0f6af08a0913a7e2af54a44259ec9ecbd9c9ae0d1a6ddb4c883f2b8d8",
+    "settleTx": "d1930fd954956c628769539e696da8664362286a80740b01335d9d2a6bf716d7"
+  },
+  "note": "Owner steps signed by the throwaway owner keys. The variable bill was paid by the agent's grant key on the clock alone, after the owner signed its amount. The run stopped once on a transient Stellar RPC error ('preflight queue full') after the bridged USDC arrived; the deposit and settlement were then completed from the same state.",
+  "steps": [
+    {
+      "step": "check",
+      "check": "owner signed in with both wallets"
+    },
+    {
+      "step": "treasury ready",
+      "contract": "CCMGL5UM5TIU3RLVVL2EBI6SMEUFJWSBO625VHVZFTBF5FLRDID4V62I",
+      "cash": "5",
+      "floor": "0"
+    },
+    {
+      "step": "check",
+      "check": "owner-only intent open for 2 USDC"
+    },
+    {
+      "step": "check",
+      "check": "the plan offers the owner's own Base USDC, bridged, with no new debt"
+    },
+    {
+      "step": "check",
+      "check": "and recommends it: no loan is needed"
+    },
+    {
+      "step": "bridge plan approved",
+      "plan": "9731e0e2-45a6-4e4f-b057-f3e6fd6bce7e",
+      "gross": "2",
+      "maxFee": "0",
+      "legs": [
+        "bridge 2 (Base RPC, USDC balance; Circle fee API)",
+        "deposit 2 (bridge:base-wallet)"
+      ]
+    },
+    {
+      "step": "base: Allow Circle to take the USDC",
+      "tx": "0xa646db138f29cec070db6d9d70ccc28c093dcfad7404fec098c6b238e731e233"
+    },
+    {
+      "step": "base: Send USDC to Stellar",
+      "tx": "0x566d805c052acf9c804882e5d83b4e914e4cab733d41862b260d44432e453547"
+    },
+    {
+      "step": "check",
+      "check": "a transfer that is not the owner's is refused"
+    },
+    {
+      "step": "check",
+      "check": "the transfer is tied to the intent's approved plan"
+    },
+    {
+      "step": "check",
+      "check": "the bill text the owner signs names a cap, not an amount"
+    },
+    {
+      "step": "owner signed policy and a variable bill; agent started",
+      "cap": "5",
+      "dueAt": "2026-12-27T23:46:36.533Z"
+    },
+    {
+      "step": "clock: waiting for the amount, nothing opened",
+      "ticks": [
+        "BLOCKED",
+        "BLOCKED",
+        "WAIT_OWNER"
+      ],
+      "lastOutcome": "WAIT_OWNER"
+    },
+    {
+      "step": "check",
+      "check": "no intent without a signed amount"
+    },
+    {
+      "step": "check",
+      "check": "one 'set the amount' alert"
+    },
+    {
+      "step": "check",
+      "check": "more ticks: still one alert, still nothing opened"
+    },
+    {
+      "step": "check",
+      "check": "an amount above the cap is refused"
+    },
+    {
+      "step": "check",
+      "check": "the amount text names the exact figure and this one payment"
+    },
+    {
+      "step": "check",
+      "check": "a signature over another amount is refused"
+    },
+    {
+      "step": "owner signed the amount",
+      "amount": "2"
+    },
+    {
+      "step": "clock: agent opened, reserved and settled exactly 2",
+      "ticks": [
+        "ACTED"
+      ],
+      "lastOutcome": "ACTED"
+    },
+    {
+      "step": "check",
+      "check": "the agent's intent was for exactly 2 USDC, not the cap"
+    },
+    {
+      "step": "check",
+      "check": "vendor received exactly 2 USDC (0.0000000 → 2.0000000)"
+    },
+    {
+      "step": "check",
+      "check": "the alert resolved itself"
+    },
+    {
+      "step": "check",
+      "check": "once opened, the amount can no longer change"
+    },
+    {
+      "step": "variable bill paid",
+      "openTx": "a10382f0f6af08a0913a7e2af54a44259ec9ecbd9c9ae0d1a6ddb4c883f2b8d8",
+      "settleTx": "d1930fd954956c628769539e696da8664362286a80740b01335d9d2a6bf716d7",
+      "receipts": [
+        "open a10382f0f6af08a0913a7e2af54a44259ec9ecbd9c9ae0d1a6ddb4c883f2b8d8",
+        "reserve 65566380183f6aeeac1b5de10aaec436cf82875ef27522b1da2aec34199dfb2c",
+        "settle d1930fd954956c628769539e696da8664362286a80740b01335d9d2a6bf716d7"
+      ]
+    },
+    {
+      "step": "bridge: Circle attested",
+      "state": "ATTESTED",
+      "minutesSinceBurn": 21
+    },
+    {
+      "step": "bridge: arrived in the owner's Stellar wallet",
+      "state": "COMPLETE",
+      "minutesSinceBurn": 22
+    },
+    {
+      "step": "check",
+      "check": "one bridge receipt, for the mint on Stellar"
+    },
+    {
+      "step": "check",
+      "check": "the owner's wallet received 2 USDC"
+    },
+    {
+      "step": "check",
+      "check": "reading the intent again records nothing twice"
+    },
+    {
+      "step": "resumed after RPC error"
+    },
+    {
+      "step": "check",
+      "check": "the deposit is the bridged 2 USDC"
+    },
+    {
+      "step": "check",
+      "check": "deposited: intent FUNDED, plan completed"
+    },
+    {
+      "step": "check",
+      "check": "settled: the vendor received exactly 2 USDC (2.0000000 → 4.0000000)"
+    },
+    {
+      "step": "bridged intent settled",
+      "receipts": [
+        {
+          "kind": "open",
+          "amount": "2",
+          "tx": "23ce979705fbe866738f36ac832b5cf91b6aa7e5aa3b81ba33f8ef763ef19197"
+        },
+        {
+          "kind": "bridge",
+          "amount": "2",
+          "tx": "b824318d8f26160377342d2b1b2de9cef2c25fe325392e0e87a0cd863b6cec0e"
+        },
+        {
+          "kind": "deposit",
+          "amount": "2",
+          "tx": "060f2a3e61442f4079cf3c3d53ee5e0153113cd6958ea126f7c4fb96bad32623"
+        },
+        {
+          "kind": "settle",
+          "amount": "2",
+          "tx": "e111ec9ba070a5fe38a8a90b0510bbc06c28e07689e4b6c844d26ec5894248dd"
+        }
+      ]
+    }
+  ]
+}

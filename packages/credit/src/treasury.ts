@@ -89,6 +89,8 @@ export function policyMessage(o: { origin: string; network: string; contract: st
 export interface ObligationTerms {
   label: string; recipient: string; amount: bigint; grantId: number; firstDueAt: Date;
   intervalDays: number | null; maxOccurrences: number; leadMinutes: number; graceMinutes: number;
+  /** A variable bill: `amount` is the most any one payment may be; the owner signs each exact amount. */
+  variable?: boolean;
 }
 /** The exact text for one obligation. Each occurrence becomes one intent the agent may open and settle. */
 export function obligationMessage(o: { origin: string; network: string; contract: string; terms: ObligationTerms }) {
@@ -98,9 +100,25 @@ export function obligationMessage(o: { origin: string; network: string; contract
   return [
     `${o.origin}: approve an obligation for the Equora agent. This signs no transaction.`,
     `Account: ${o.contract} (Stellar ${o.network}), grant ${t.grantId}`,
-    `Pay ${fromRaw(t.amount)} USDC to ${t.recipient} (${t.label}), ${when}.`,
+    t.variable
+      ? `Pay up to ${fromRaw(t.amount)} USDC to ${t.recipient} (${t.label}), ${when}. You sign each payment's exact amount before it is due; without it the agent pays nothing.`
+      : `Pay ${fromRaw(t.amount)} USDC to ${t.recipient} (${t.label}), ${when}.`,
     `The agent may open each payment ${t.leadMinutes} min before it is due and must settle it within ${t.graceMinutes} min after.`,
-    `Terms hash: ${digestOf({ ...t, amount: t.amount.toString(), firstDueAt: t.firstDueAt.toISOString() })}`,
+    // Fixed bills hash exactly as before variable bills existed.
+    `Terms hash: ${digestOf({ ...t, variable: t.variable ? true : undefined, amount: t.amount.toString(), firstDueAt: t.firstDueAt.toISOString() })}`,
+  ].join("\n");
+}
+
+/**
+ * The exact text for one variable bill's amount. It binds the occurrence (by its permanent key), the
+ * payee and the amount, so a signature can never be moved to another bill, date or figure.
+ */
+export function amountMessage(o: { origin: string; network: string; contract: string; label: string; recipient: string; dueAt: Date; key: string; amount: bigint; cap: bigint }) {
+  return [
+    `${o.origin}: approve the amount of one bill for the Equora agent. This signs no transaction.`,
+    `Account: ${o.contract} (Stellar ${o.network})`,
+    `Pay exactly ${fromRaw(o.amount)} USDC to ${o.recipient} (${o.label}), due ${o.dueAt.toISOString()}. The bill's cap is ${fromRaw(o.cap)} USDC.`,
+    `Payment: ${o.key}`,
   ].join("\n");
 }
 
@@ -143,7 +161,8 @@ export interface Snapshot {
   /** Occurrences not yet settled or closed, oldest due first. */
   occurrences: {
     id: string; dueAt: bigint; status: "scheduled" | "open" | "blocked"; intentRow: string | null;
-    obligation: { amount: bigint; recipient: string; grantRow: string; leadMinutes: number; graceMinutes: number; label: string };
+    /** The amount to pay; null for a variable bill whose amount the owner has not signed yet. */
+    obligation: { amount: bigint | null; cap?: bigint; recipient: string; grantRow: string; leadMinutes: number; graceMinutes: number; label: string };
   }[];
   /** Chain grants by grant row id; null when the row has no live grant. */
   grants: Record<string, (GrantView & { id: number }) | null>;
@@ -191,10 +210,16 @@ export function assess(s: Snapshot): Assessment {
 
     if (o.status === "scheduled" || (o.status === "blocked" && !o.intentRow)) {
       if (s.now < opensAt) continue;
-      remainingDue += o.obligation.amount;
+      const amount = o.obligation.amount;
+      // Counted at its cap until signed: the figure is "up to", never less than it could be.
+      remainingDue += amount ?? o.obligation.cap ?? 0n;
+      if (amount === null) {
+        actions.push(s.now >= deadline - 300n ? { kind: "block", occurrence: o.id, reason: "MISSED_DEADLINE" } : { kind: "wait", occurrence: o.id, reason: "AMOUNT_NEEDED" });
+        continue;
+      }
       const why = !p.autoOpen ? "AUTO_OPEN_OFF"
         : s.now >= deadline - 300n ? "MISSED_DEADLINE"
-        : o.obligation.amount > p.maxPayment ? "OVER_POLICY_MAX_PAYMENT"
+        : amount > p.maxPayment ? "OVER_POLICY_MAX_PAYMENT"
         : !g ? "GRANT_NOT_FOUND"
         : g.status === "Revoked" ? "GRANT_REVOKED"
         : s.now >= g.terms.validUntil ? "GRANT_EXPIRED"
@@ -202,7 +227,7 @@ export function assess(s: Snapshot): Assessment {
         : !g.terms.recipients.includes(o.obligation.recipient) ? "RECIPIENT_NOT_ALLOWED"
         : s.account.paused ? "ACCOUNT_PAUSED"
         : null;
-      actions.push(why ? { kind: "block", occurrence: o.id, reason: why } : { kind: "open", occurrence: o.id, amount: o.obligation.amount, deadline });
+      actions.push(why ? { kind: "block", occurrence: o.id, reason: why } : { kind: "open", occurrence: o.id, amount, deadline });
       continue;
     }
 

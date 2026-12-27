@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { Keypair } from "@stellar/stellar-sdk";
 import { createHash } from "node:crypto";
 import { ACT, ACT_ALL, type GrantView, type IntentView } from "./index";
-import { DEFAULT_POLICY, assess, dueDates, obligationMessage, occurrenceKey, policyMessage, validatePolicy, verifyStellarMessage, type Snapshot } from "./treasury";
+import { DEFAULT_POLICY, amountMessage, assess, dueDates, obligationMessage, occurrenceKey, policyMessage, validatePolicy, verifyStellarMessage, type Snapshot } from "./treasury";
 
 const U = 10_000_000n;
 const VENDOR = Keypair.random().publicKey();
@@ -119,5 +119,40 @@ describe("occurrences and approvals", () => {
       label: "Hosting", recipient: VENDOR, amount: 5n * U, grantId: 1, firstDueAt: new Date(0), intervalDays: null, maxOccurrences: 1, leadMinutes: 30, graceMinutes: 60,
     } });
     expect(ob2).toContain("Pay 5 USDC to");
+  });
+});
+
+describe("variable bills", () => {
+  const variable = (amount: bigint | null) => demo({ occurrences: [{ ...demo().occurrences[0]!, obligation: { ...ob, amount, cap: 5n * U } }] });
+
+  it("wait for the owner's signed amount, counted at the cap meanwhile, and never open without it", () => {
+    const a = assess(variable(null));
+    expect(a.actions).toEqual([{ kind: "wait", occurrence: "o1", reason: "AMOUNT_NEEDED" }]);
+    expect(a.remainingDue).toBe(5n * U);
+  });
+  it("open for exactly the signed amount, not the cap", () => {
+    expect(assess(variable(3n * U)).actions).toEqual([{ kind: "open", occurrence: "o1", amount: 3n * U, deadline: NOW + 600n + 3600n }]);
+    expect(assess(variable(3n * U)).remainingDue).toBe(3n * U);
+  });
+  it("are missed, not paid late, when no amount is signed before the deadline", () => {
+    const late = variable(null);
+    expect(assess({ ...late, now: NOW + 600n + 3600n - 200n }).actions).toEqual([{ kind: "block", occurrence: "o1", reason: "MISSED_DEADLINE" }]);
+  });
+  it("still obey the policy's largest payment", () => {
+    expect(assess({ ...variable(3n * U), policy: { ...DEFAULT_POLICY, maxPayment: 2n * U } }).actions).toEqual([{ kind: "block", occurrence: "o1", reason: "OVER_POLICY_MAX_PAYMENT" }]);
+  });
+  it("sign a cap in the bill and an exact amount bound to one payment", () => {
+    const terms = { label: "Utilities", recipient: VENDOR, amount: 8n * U, grantId: 1, firstDueAt: new Date(0), intervalDays: 30, maxOccurrences: 3, leadMinutes: 60, graceMinutes: 60 };
+    const fixed = obligationMessage({ origin: "o", network: "testnet", contract: "C", terms });
+    const capped = obligationMessage({ origin: "o", network: "testnet", contract: "C", terms: { ...terms, variable: true } });
+    expect(fixed).toContain("Pay 8 USDC");
+    expect(capped).toContain("Pay up to 8 USDC");
+    expect(capped.split("\n").at(-1)).not.toBe(fixed.split("\n").at(-1));
+    // A fixed bill hashes as it did before variable bills existed.
+    expect(obligationMessage({ origin: "o", network: "testnet", contract: "C", terms: { ...terms, variable: false } })).toBe(fixed);
+    const m = (amount: bigint, key = "k1") => amountMessage({ origin: "o", network: "testnet", contract: "C", label: "Utilities", recipient: VENDOR, dueAt: new Date(0), key, amount, cap: 8n * U });
+    expect(m(3n * U)).toContain("Pay exactly 3 USDC");
+    expect(m(3n * U)).not.toBe(m(4n * U));
+    expect(m(3n * U)).not.toBe(m(3n * U, "k2"));
   });
 });

@@ -26,16 +26,17 @@ and at a live testnet run in `evidence/`.
 | **Event indexer**: contract events from Stellar RPC with one ledger checkpoint per network, each event stored once, steps signed outside the app recorded as receipts linked to the approved plan, agent woken on intent, grant, policy and cash events; runs in the monitor | `packages/credit/src/indexer.ts`, `store.ts`, `schema.sql`, `apps/worker/src/monitor.ts` | 3 unit tests; `evidence/testnet-index-holds.json` (an outside reservation recorded by one pass, nothing on the second) |
 | **Holds across plans**: an approved plan's reserve and wallet legs, less what its receipts already moved, are held back from every other intent's plan | `store.planHolds`, `packages/credit/src/planner.ts` (`withoutHolds`), `intents.ts` | 2 planner tests; `evidence/testnet-index-holds.json` (second intent sees 1 USDC while 3 are held; hold drops to 0 once funded) |
 | **Owner's Base and Solana USDC as debt-free legs**: quoted as reserve, wallet deposit, CCTP bridge, deposit, chosen before any loan | `apps/web/lib/funding.ts` (`base-wallet`, `solana-wallet`), `planner.ts`, `apps/web/components/intents.tsx` | 2 planner tests; Base quoted as usable in `evidence/testnet-index-holds.json` |
+| **Variable bills**: the owner signs a cap with the bill and each payment's exact amount (SEP-53, bound to that payment's key); the agent waits with a "set the amount" alert, opens exactly the signed amount, and the amount locks once open; a payment can be skipped | `packages/credit/src/treasury.ts` (`amountMessage`, `assess`), `agent.ts` (`amountDraft`, `amountConfirm`, `skipOccurrence`), `apps/web/components/agent-console.tsx` | 5 unit tests, 1 database test; `evidence/testnet-bills-bridge.json` (cap 5, amount 2 signed, vendor receives exactly 2 on the clock alone) |
+| **Bridge leg inside an intent**: the owner sends their own Base (or Solana) USDC from the intent card, the transfer is tied to the approved plan, received on Stellar once Circle attests, recorded as a `bridge` receipt and held for that plan until deposited | `packages/credit/src/intents.ts` (`linkBridge`, `bridges`), `store.ts`, `apps/web/components/intents.tsx` (`BridgeStep`) | 2 database tests; `evidence/testnet-bills-bridge.json` (Base Sepolia burn → Stellar mint → deposit → vendor receives exactly 2) |
 | Storage TTL and archival: every write extends its entries for months; an intent touched near expiry is renewed; an archived account comes back exactly as it was (Protocol 23 restores it on use) and its intent still settles once | `contracts/credit-account/src/test.rs` | 3 cargo tests |
 
 ## Not built, or only partly
 
 - **The event index looks back about three hours** on its first pass, as far as RPC keeps events.
-- **The bridge leg is quoted, not run inside an intent.** The plan shows it; the owner sends it on the Transfers
-  page, then deposits. CCTP itself is proven separately in the bridge evidence. Solana needs a linked Solana wallet.
+- **The bridge leg was proven from Base Sepolia only.** The Solana route uses the same intent step and the
+  existing Solana CCTP flow, but needs a linked Solana wallet and was not run inside an intent.
 - **The agent console has not been driven with a real browser wallet.** The proof signs the policy and bills with
   the throwaway owner key over the same HTTP API the console uses.
-- **Variable bills** (amounts not known in advance) are not built.
 - **Mainnet.** The intent wasm is installed on testnet only (`TESTNET_WASM` in `packages/credit/src/setup.ts`).
   Mainnet needs `CREDIT_MAINNET_WASM_HASH` and the pilot gates.
 - **Accounts made before intents or action flags** run an older wasm. They keep grants and payments; the oldest cannot hold intents, and none can host the treasury agent, whose grant needs action flags.

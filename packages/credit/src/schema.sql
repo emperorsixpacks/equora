@@ -187,6 +187,9 @@ CREATE TABLE IF NOT EXISTS intent_receipts (
   at          timestamptz NOT NULL DEFAULT now(),
   UNIQUE (tx_hash, kind)
 );
+-- A bridge receipt is the mint on Stellar of the owner's own USDC sent for an intent's plan.
+ALTER TABLE intent_receipts DROP CONSTRAINT IF EXISTS intent_receipts_kind_check;
+ALTER TABLE intent_receipts ADD CONSTRAINT intent_receipts_kind_check CHECK (kind IN ('open', 'reserve', 'deposit', 'settle', 'cancel', 'release', 'bridge'));
 
 -- Immutable funding quotes. A new revision for every material change; approval records the owner's
 -- choice of option, never a signature or a loan.
@@ -203,6 +206,18 @@ CREATE TABLE IF NOT EXISTS funding_plans (
   created_at  timestamptz NOT NULL DEFAULT now(),
   UNIQUE (intent_row, revision)
 );
+
+-- CCTP transfers sent to fund an intent's approved plan: the owner's own USDC from Base or Solana. The
+-- transfer itself is tracked (and verified) by the bridge worker; this row only ties it to the plan.
+CREATE TABLE IF NOT EXISTS intent_bridges (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  intent_row  uuid NOT NULL REFERENCES liquidity_intents (id),
+  plan_id     uuid NOT NULL REFERENCES funding_plans (id),
+  transfer_id uuid NOT NULL UNIQUE,
+  direction   text NOT NULL CHECK (direction IN ('to_stellar', 'sol_to_stellar')),
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS intent_bridges_intent ON intent_bridges (intent_row);
 
 -- ----- Autonomous treasury agent -----
 -- The owner's operating mandate for the agent: application rules only (targets, caps, freshness). The
@@ -257,6 +272,14 @@ CREATE TABLE IF NOT EXISTS obligation_occurrences (
   updated_at     timestamptz NOT NULL DEFAULT now(),
   UNIQUE (obligation_id, seq)
 );
+
+-- Variable bills: the signed amount is a cap, and the owner signs each occurrence's exact amount before
+-- it opens. Fixed bills keep amount NULL here and pay the obligation's amount.
+ALTER TABLE obligations ADD COLUMN IF NOT EXISTS variable boolean NOT NULL DEFAULT false;
+ALTER TABLE obligation_occurrences ADD COLUMN IF NOT EXISTS amount numeric(39, 0) CHECK (amount IS NULL OR amount > 0);
+ALTER TABLE obligation_occurrences ADD COLUMN IF NOT EXISTS amount_message text;
+ALTER TABLE obligation_occurrences ADD COLUMN IF NOT EXISTS amount_signature text;
+ALTER TABLE obligation_occurrences ADD COLUMN IF NOT EXISTS amount_set_at timestamptz;
 
 -- The agent's switch, schedule and lease per account. The lease fence increases on every claim, so a
 -- run that lost its lease cannot write over a newer one.

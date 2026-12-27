@@ -1,12 +1,32 @@
 import { credit, creditError } from "../../../../../lib/credit";
 import { fundingRouter } from "../../../../../lib/funding";
-import { session } from "../../../../../lib/bridge";
+import { bridgeEnv, session, store as transfers } from "../../../../../lib/bridge";
 import { BadRequest, handle, json, sameOrigin } from "../../../../../lib/server";
 import { treasuryAgent } from "../../../../../lib/treasury-agent";
 
 export const maxDuration = 60;
 
 type Context = { params: Promise<{ id: string; action: string[] }> };
+type User = NonNullable<Awaited<ReturnType<typeof session>>>;
+type IntentView = Awaited<ReturnType<Awaited<ReturnType<typeof credit>>["intents"]["get"]>>;
+
+/** One of the signed-in owner's own CCTP transfers, as the bridge worker tracks it; null if not theirs. */
+const transferOf = (user: User) => async (transferId: string) => {
+  if (!UUID.test(transferId)) return null;
+  const t = await (await transfers()).get(transferId, bridgeEnv, user.base, user.stellar);
+  return t && { id: t.id, direction: t.direction, stellarAddress: t.stellarAddress, state: t.state, burnTx: t.burnTx, mintTx: t.mintTx, amount: t.amount, fee: t.fee, error: t.error };
+};
+
+/** Adds each intent's bridge steps, with a receipt for USDC that has arrived. */
+async function withBridges(user: User, id: string, list: IntentView[]) {
+  const svc = await credit();
+  return Promise.all(list.map(async (i) => {
+    const bridges = await svc.intents.bridges(user.stellar, id, i.id, transferOf(user));
+    const extra = bridges.filter((b) => b.state === "COMPLETE" && b.mintTx && !i.receipts.some((r) => r.kind === "bridge" && r.txHash === b.mintTx))
+      .map((b) => ({ kind: "bridge", txHash: b.mintTx!, amount: b.arrived, by: "owner", at: new Date().toISOString() }));
+    return { ...i, bridges, receipts: [...i.receipts, ...extra] as IntentView["receipts"] };
+  }));
+}
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 async function scope(context: Context) {
@@ -29,8 +49,8 @@ export const GET = (_req: Request, context: Context) => handle(async () => {
     const svc = await credit();
     if (path === "overview") return json(await svc.detail(user.stellar, id));
     if (path === "payments/:id") return json(await svc.payment(user.stellar, id, sub));
-    if (path === "intents") return json({ intents: await svc.intents.list(user.stellar, id) });
-    if (path === "intents/:id") return json(await svc.intents.get(user.stellar, id, sub));
+    if (path === "intents") return json({ intents: await withBridges(user, id, await svc.intents.list(user.stellar, id)) });
+    if (path === "intents/:id") return json((await withBridges(user, id, [await svc.intents.get(user.stellar, id, sub)]))[0]);
     if (path === "agent") return json(await (await treasuryAgent()).view(user.stellar, id));
     return json({ error: "not found" }, 404);
   } catch (e) { return creditError(e) ?? Promise.reject(e); }
@@ -56,12 +76,15 @@ export const GET = (_req: Request, context: Context) => handle(async () => {
  *   intents/:id/settle                 delegated: signed by the grant's key, only settle_intent; owner-only: unsigned for the owner
  *   intents/:id/cancel-drafts          intents/:id/release-drafts
  *   intents/:id/receipts { hash, plan? }    confirm any step; read back from chain
+ *   intents/:id/bridges { plan, transfer }  tie the owner's own CCTP transfer to the approved plan's bridge step
  *
  * Treasury agent (owner approvals are SEP-53 signatures over exact text; nothing here signs a transaction):
  *   agent/policy-drafts { cashTarget?, maxPayment?, maxNewDebt?, routes?, autoOpen?, autoReserve?, autoSettle?, intervalSecs? }
  *   agent/policy-confirm { draft, signature }       agent/start   agent/stop   agent/run-now
  *   obligations/drafts { grant, recipient, amount, label, firstDueAt, intervalDays?, maxOccurrences?, leadMinutes?, graceMinutes? }
  *   obligations/:id/confirm { signature }           obligations/:id/pause
+ *   occurrences/:id/amount-drafts { amount }        occurrences/:id/amount-confirm { amount, signature }   a variable bill's exact amount
+ *   occurrences/:id/skip                            nothing owed this time
  *   agent/approvals/:id/reject                      approve through intents/:id/funding-plans/:id/approve
  */
 export const POST = (req: Request, context: Context) => handle(async () => {
@@ -112,6 +135,7 @@ export const POST = (req: Request, context: Context) => handle(async () => {
         await svc.store.wakeAgent(id, "funding-confirmed");
         return json(v);
       }
+      case "intents/:id/bridges": return json(await svc.intents.linkBridge(owner, id, sub, body.plan, await transferOf(user)(String(body.transfer ?? ""))));
       case "agent/policy-drafts": return json(await (await treasuryAgent(new URL(req.url).origin)).policyDraft(owner, id, body));
       case "agent/policy-confirm": return json(await (await treasuryAgent()).policyConfirm(owner, id, body.draft, body.signature));
       case "agent/start": return json(await (await treasuryAgent()).start(owner, id));
@@ -121,6 +145,9 @@ export const POST = (req: Request, context: Context) => handle(async () => {
       case "obligations/drafts": return json(await (await treasuryAgent(new URL(req.url).origin)).obligationDraft(owner, id, body));
       case "obligations/:id/confirm": return json(await (await treasuryAgent()).obligationConfirm(owner, id, sub, body.signature));
       case "obligations/:id/pause": return json(await (await treasuryAgent()).obligationPause(owner, id, sub));
+      case "occurrences/:id/amount-drafts": return json(await (await treasuryAgent(new URL(req.url).origin)).amountDraft(owner, id, sub, body.amount));
+      case "occurrences/:id/amount-confirm": return json(await (await treasuryAgent(new URL(req.url).origin)).amountConfirm(owner, id, sub, body.amount, body.signature));
+      case "occurrences/:id/skip": return json(await (await treasuryAgent()).skipOccurrence(owner, id, sub));
       default: return json({ error: "not found" }, 404);
     }
   } catch (e) { return creditError(e) ?? Promise.reject(e); }

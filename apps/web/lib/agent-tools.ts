@@ -195,15 +195,16 @@ function buildTools(o: { svc: CreditService; owner: string; base: Address; solan
     },
     {
       name: "list_due_obligations",
-      description: "The owner-signed bills the treasury agent pays, with each payment's due time, status (scheduled, open, paid, blocked) and its intent ID once opened. Read-only.",
+      description: "The owner-signed bills the treasury agent pays, with each payment's due time, status (scheduled, open, paid, blocked, skipped) and its intent ID once opened. A variable bill has a cap; each payment needs the owner's signed amount (amountNeeded) before the agent pays it, which the owner signs in the Bills section. Read-only.",
       parameters: optionalAccount,
       async run(a) {
         const out = [];
         for (const d of agentAccounts(a.account)) {
           const v = await viewOf(d);
           for (const b of v.obligations.filter((x) => x.status !== "draft")) out.push({
-            account: aId(d), bill: b.label, amountUsdc: b.amount, payee: s.vendorId.get(b.recipient) ?? "unlisted", repeats: b.intervalDays ? `every ${b.intervalDays} days, ${b.maxOccurrences} times` : "once", status: b.status,
-            payments: b.occurrences.map((x) => ({ due: utc(x.dueAt), status: x.status === "settled" ? "paid" : x.status, why: x.reason, intent: iId(x.intent) })),
+            account: aId(d), bill: b.label, ...(b.variable ? { variable: true, capUsdc: b.amount } : { amountUsdc: b.amount }), payee: s.vendorId.get(b.recipient) ?? "unlisted", repeats: b.intervalDays ? `every ${b.intervalDays} days, ${b.maxOccurrences} times` : "once", status: b.status,
+            payments: b.occurrences.map((x) => ({ due: utc(x.dueAt), status: x.status === "settled" ? "paid" : x.status, why: x.reason, intent: iId(x.intent),
+              ...(b.variable ? { amountUsdc: x.amount, amountNeeded: !x.amount && !x.intent && ["scheduled", "blocked"].includes(x.status) } : {}) })),
           });
         }
         return { result: out.length ? out : { note: "No bills yet. The owner adds and signs them in the Treasury agent section of the Accounts page." }, summary: `${out.length} bills` };

@@ -2,10 +2,15 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { api, short } from "../lib/api";
+import { useSession } from "../lib/session";
+import { newEventAccount, signAndSendSolana } from "../lib/solana";
+import { send, type PreparedCall } from "../lib/wallets";
 import { borrowOnXoxno } from "./xoxno-panel";
 
 type Receipt = { kind: string; txHash: string; amount: string | null; by: string; at: string };
-type Leg = { kind: "reserve_cash" | "deposit" | "borrow" | "bridge"; usdc: string; amount: string; source?: string; routeId?: string; label?: string; network?: string; borrowApy?: number | null; fees?: string; risks?: string[] };
+type Leg = { kind: "reserve_cash" | "deposit" | "borrow" | "bridge"; usdc: string; amount: string; source?: string; routeId?: string; label?: string; network?: string; gross?: string | null; borrowApy?: number | null; fees?: string; risks?: string[] };
+/** A CCTP transfer of the owner's own USDC, sent for one approved plan. */
+type Bridge = { transfer: string; plan: string; direction: "to_stellar" | "sol_to_stellar"; state: string; burnTx: string; mintTx: string | null; error: string | null; arrived: string | null; createdAt: string };
 type Option = { id: string; label: string; legs: Leg[]; usdcUncovered: string; usdcNewDebt: string; fees: string; interest30d: string | null; executable: boolean };
 export type Plan = {
   id: string; revision: number; hash: string; status: string; chosen: string | null; expiresAt: string; remaining: string; recommended: string | null;
@@ -15,7 +20,7 @@ export type Intent = {
   id: string; status: string; reason: string | null; by: string; recipient: string; amount: string; purpose: string | null; grant: string | null;
   expiresAt: number; intentId: string | null; openTx: string | null; settleTx: string | null; closeTx: string | null;
   chain: null | { state: string; phase: string; reserved: string; remaining: string; blocker: string; grantId: number | null; ledgerTime: number };
-  receipts: Receipt[]; plan: Plan | null;
+  receipts: Receipt[]; plan: Plan | null; bridges?: Bridge[];
 };
 type GrantLite = { id: string; label: string; status: string; onChain: null | { maxPerPayment: string; expired: boolean; recipients: { address: string; label: string | null }[] } };
 
@@ -37,7 +42,18 @@ const BLOCKER: Record<string, string> = {
   INSUFFICIENT_FUNDS: "The account holds less than its reservations. Deposit more or cancel.",
 };
 const RELEASABLE = new Set(["INTENT_EXPIRED", "GRANT_REVOKED", "STALE_POLICY", "GRANT_EXPIRED"]);
-const KIND: Record<string, string> = { open: "Opened", reserve: "Reserved", deposit: "Deposited", settle: "Settled", cancel: "Cancelled", release: "Released" };
+const KIND: Record<string, string> = { open: "Opened", reserve: "Reserved", deposit: "Deposited", settle: "Settled", cancel: "Cancelled", release: "Released", bridge: "Bridged to your wallet" };
+/** Transfer states the bridge worker reports, in the owner's words. */
+const BRIDGE_STATE: Record<string, string> = {
+  BURN_PENDING: "Sent. Waiting for the source chain to confirm.",
+  ATTESTATION_PENDING: "In transit. Circle attests once the source chain is final; this can take a while. Do not send again.",
+  ATTESTED: "Attested by Circle. Receive it in your Stellar wallet.",
+  MINT_PENDING: "Receiving on Stellar.",
+  COMPLETE: "Arrived in your Stellar wallet.",
+  BURN_FAILED: "The send failed; nothing left your wallet.",
+  BLOCKED: "Stopped: this transaction does not match your wallets.",
+};
+const BRIDGE_DONE = new Set(["COMPLETE", "BURN_FAILED", "BLOCKED"]);
 const BORROW_PAGE: Record<string, string> = { "base-morpho": "/dashboard", "solana-kamino": "/solana" };
 const deadline = (s: number) => new Date(s * 1000).toLocaleString(undefined, { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const phaseOf = (i: Intent) => i.chain?.phase ?? i.status.toUpperCase();
@@ -57,6 +73,9 @@ export function Intents({ accountId, grants, known, enabled, sign, explorer, onC
   const [msg, setMsg] = useState<{ text: string; failed?: boolean; tx?: string } | null>(null);
   const load = useCallback(async () => setList((await api<{ intents: Intent[] }>(`${base}/intents`)).intents), [base]);
   useEffect(() => { if (enabled) load().catch((e) => setMsg({ text: e.message, failed: true })); }, [enabled, load]);
+  // While USDC is crossing the bridge, follow it without a reload.
+  const inFlight = (list ?? []).some((i) => i.bridges?.some((b) => !BRIDGE_DONE.has(b.state)));
+  useEffect(() => { if (!inFlight) return; const t = setInterval(() => void load().catch(() => {}), 8000); return () => clearInterval(t); }, [inFlight, load]);
 
   const act = async (fn: () => Promise<string | { text: string; tx?: string } | void>) => {
     setBusy(true); setMsg(null);
@@ -205,6 +224,7 @@ function PlanView({ plan, intent, busy, act, step, base, sign, setPlan }: {
     const borrow = chosen.legs.find((l) => l.kind === "borrow");
     const bridge = chosen.legs.find((l) => l.kind === "bridge");
     const deposit = chosen.legs.filter((l) => l.kind === "deposit").reduce((s, l) => s + Number(l.usdc), 0);
+    const arrived = intent.bridges?.some((b) => b.plan === plan.id && b.state === "COMPLETE");
     return (
       <div className="border-b-[1.5px] border-ink bg-ground p-5 text-sm">
         <p className="font-semibold">Approved: {chosen.label}</p>
@@ -215,10 +235,9 @@ function PlanView({ plan, intent, busy, act, step, base, sign, setPlan }: {
             {borrow.routeId === "xoxno"
               ? <button className="btn btn-secondary min-h-9 px-3 text-xs" disabled={busy} onClick={() => act(async () => { await borrowOnXoxno(borrow.usdc, sign, () => {}); return `Borrowed ${borrow.usdc} USDC on XOXNO to your wallet. This is debt you repay on XOXNO; deposit it next.`; })}>Borrow</button>
               : <Link className="btn btn-secondary min-h-9 px-3 text-xs" href={BORROW_PAGE[borrow.routeId ?? ""] ?? "/markets"}>Open {borrow.network}</Link>}</li>}
-          {bridge && <li className="flex items-center justify-between gap-3"><span>Send {bridge.usdc} USDC of your own from {bridge.network?.split(" →")[0]} to your Stellar wallet (Circle CCTP, about 15-20 minutes)</span>
-            <Link className="btn btn-secondary min-h-9 px-3 text-xs" href="/transfers">Open Transfers</Link></li>}
-          {deposit > 0 && <li className="flex items-center justify-between gap-3"><span>Deposit {intent.chain?.remaining ?? deposit} USDC from your wallet into this intent</span>
-            <button className="btn btn-primary min-h-9 px-3 text-xs" disabled={busy} onClick={() => act(async () => {
+          {bridge && <BridgeStep leg={bridge} plan={plan} intent={intent} busy={busy} act={act} base={base} sign={sign} />}
+          {deposit > 0 && <li className="flex items-center justify-between gap-3"><span>Deposit {intent.chain?.remaining ?? deposit} USDC from your wallet into this intent{bridge && !arrived ? ", once the bridged USDC arrives" : ""}</span>
+            <button className="btn btn-primary min-h-9 px-3 text-xs" disabled={busy || (!!bridge && !arrived)} onClick={() => act(async () => {
               const r = await step(intent.id, "deposit-drafts", {}, plan.id);
               return { text: `Deposited ${r.amount} USDC straight into the intent.`, tx: r.hash ?? undefined };
             })}>Deposit</button></li>}
@@ -259,6 +278,69 @@ function PlanView({ plan, intent, busy, act, step, base, sign, setPlan }: {
       )}
       {!open && <button className="mt-3 text-xs font-semibold underline" disabled={busy} onClick={() => setPlan(null)}>Quote expired. Ask for a fresh plan.</button>}
     </div>
+  );
+}
+
+/**
+ * The bridge step of an approved plan: the owner sends their own USDC from Base or Solana to their own
+ * Stellar wallet with Circle CCTP, signs the receipt on Stellar, then deposits it. Equora builds each
+ * transaction and tracks the transfer; every one is signed in the owner's wallet.
+ */
+function BridgeStep({ leg, plan, intent, busy, act, base, sign }: {
+  leg: Leg; plan: Plan; intent: Intent; busy: boolean; act: Act; base: string; sign: (xdr: string) => Promise<string>;
+}) {
+  const { solana, solanaWallet } = useSession();
+  const from = leg.routeId === "solana-wallet" ? "Solana" : "Base";
+  const direction = from === "Solana" ? "sol_to_stellar" : "to_stellar";
+  const b = [...(intent.bridges ?? [])].reverse().find((x) => x.plan === plan.id && !["BURN_FAILED", "BLOCKED"].includes(x.state))
+    ?? [...(intent.bridges ?? [])].reverse().find((x) => x.plan === plan.id);
+  const gross = leg.gross ?? leg.usdc;
+  const failed = b && (b.state === "BURN_FAILED" || b.state === "BLOCKED");
+
+  /** Records the burn as a transfer, then ties it to this plan. A hash that could not be recorded is shown so it can be tracked. */
+  const record = async (hash: string) => {
+    try {
+      const t = await api<{ id: string }>("/api/transfers", { direction, burnTx: hash });
+      await api(`${base}/intents/${intent.id}/bridges`, { plan: plan.id, transfer: t.id });
+    } catch { throw new Error(`Sent but not recorded. Track it on the Transfers page with this hash: ${hash}`); }
+  };
+  const sendIt = () => act(async () => {
+    if (direction === "sol_to_stellar") {
+      if (!solana || !solanaWallet) throw new Error("Connect your linked Solana wallet first.");
+      const net = await api<{ solanaChain: string }>("/api/bridge/config");
+      // A one-time key for Circle's event record: made here, never sent anywhere, co-signs the burn.
+      const event = await newEventAccount();
+      const tx = await api<{ transaction: string }>("/api/bridge/burn", { direction, amount: gross, eventAccount: event.address });
+      await record(await signAndSendSolana(solanaWallet.name, solana, tx.transaction, { chain: net.solanaChain, coSigners: [event] }));
+    } else {
+      const { calls } = await api<{ calls: PreparedCall[] }>("/api/bridge/burn", { direction, amount: gross });
+      for (const [i, call] of calls.entries()) {
+        let recorded = Promise.resolve();
+        await send(call, (hash) => { if (i === calls.length - 1) recorded = record(hash); });
+        await recorded;
+      }
+    }
+    return `Sent ${gross} USDC from your ${from} wallet. Circle attests it next; this card follows it.`;
+  });
+  const receive = () => act(async () => {
+    const url = `/api/transfers/${b!.transfer}/mint`;
+    const { xdr } = await api<{ xdr?: string }>(url);
+    if (!xdr) throw new Error("This transfer is not waiting to be received.");
+    const hash = await sign(xdr);
+    await api(url, { mintTx: hash });
+    return { text: "Received on Stellar. Equora checks the mint, then the deposit step opens.", tx: hash };
+  });
+
+  return (
+    <li className="space-y-1">
+      <div className="flex items-center justify-between gap-3">
+        <span>Send {gross} USDC of your own from {from} to your Stellar wallet (Circle CCTP){leg.fees && leg.fees !== "0" ? `, fee up to ${leg.fees}` : ""}</span>
+        {(!b || failed) && <button className="btn btn-secondary min-h-9 shrink-0 px-3 text-xs" disabled={busy} onClick={sendIt}>{failed ? "Send again" : `Send from ${from}`}</button>}
+        {b?.state === "ATTESTED" && <button className="btn btn-primary min-h-9 shrink-0 px-3 text-xs" disabled={busy} onClick={receive}>Receive on Stellar</button>}
+        {b?.state === "COMPLETE" && <span className="chip shrink-0 border-room text-room">Arrived</span>}
+      </div>
+      {b && <p className={`text-xs ${failed ? "text-danger" : "text-muted"}`}>{BRIDGE_STATE[b.state] ?? b.state}{b.arrived && b.state === "COMPLETE" ? ` ${b.arrived} USDC.` : ""}{b.error ? ` ${b.error}` : ""}</p>}
+    </li>
   );
 }
 

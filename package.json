@@ -42,7 +42,8 @@
     "test:intent-agent": "tsx scripts/intent-agent-testnet.ts",
     "test:intent-loan": "tsx scripts/intent-loan-testnet.ts",
     "test:agent-autonomous": "tsx scripts/agent-autonomous-testnet.ts",
-    "test:index-holds": "tsx scripts/index-holds-testnet.ts"
+    "test:index-holds": "tsx scripts/index-holds-testnet.ts",
+    "test:bills-bridge": "tsx scripts/bills-bridge-testnet.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

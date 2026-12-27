@@ -75,11 +75,15 @@ export interface AgentPolicyRow { id: string; accountId: string; revision: numbe
 export interface ObligationRow {
   id: string; accountId: string; grantRow: string; label: string; recipient: string; amount: string; firstDueAt: string;
   intervalDays: number | null; maxOccurrences: number; leadMinutes: number; graceMinutes: number; message: string;
+  /** The amount is a cap; each occurrence carries its own signed amount. */
+  variable: boolean;
   status: "draft" | "active" | "paused" | "ended"; createdAt: string; approvedAt: string | null;
 }
 export interface OccurrenceRow {
   id: string; obligationId: string; seq: number; dueAt: string; key: string; intentRow: string | null;
   status: "scheduled" | "open" | "settled" | "closed" | "blocked" | "skipped"; reason: string | null; updatedAt: string;
+  /** A variable bill's owner-signed amount for this occurrence; null until signed, and for fixed bills. */
+  amount: string | null; amountSetAt: string | null;
 }
 export interface AgentStateRow { accountId: string; enabled: boolean; nextRunAt: string | null; wakeReason: string | null; lastRunAt: string | null; lastOutcome: string | null; leaseHolder: string | null; leaseExpiresAt: string | null }
 export interface TreasuryRunRow { id: string; accountId: string; trigger: string; outcome: string | null; snapshot: any; steps: any[]; startedAt: string; finishedAt: string | null; ms: number | null }
@@ -91,11 +95,12 @@ const iso = (v: any) => (v ? new Date(v).toISOString() : null);
 const agentPolicy = (r: any): AgentPolicyRow => ({ id: r.id, accountId: r.account_id, revision: r.revision, policy: r.policy, message: r.message, status: r.status, createdAt: iso(r.created_at)!, approvedAt: iso(r.approved_at) });
 const obligation = (r: any): ObligationRow => ({
   id: r.id, accountId: r.account_id, grantRow: r.grant_row, label: r.label, recipient: r.recipient, amount: String(r.amount), firstDueAt: iso(r.first_due_at)!,
-  intervalDays: r.interval_days, maxOccurrences: r.max_occurrences, leadMinutes: r.lead_minutes, graceMinutes: r.grace_minutes, message: r.message,
+  intervalDays: r.interval_days, maxOccurrences: r.max_occurrences, leadMinutes: r.lead_minutes, graceMinutes: r.grace_minutes, message: r.message, variable: !!r.variable,
   status: r.status, createdAt: iso(r.created_at)!, approvedAt: iso(r.approved_at),
 });
 const occurrence = (r: any): OccurrenceRow => ({
   id: r.id, obligationId: r.obligation_id, seq: r.seq, dueAt: iso(r.due_at)!, key: r.occurrence_key, intentRow: r.intent_row, status: r.status, reason: r.reason, updatedAt: iso(r.updated_at)!,
+  amount: r.amount === null || r.amount === undefined ? null : String(r.amount), amountSetAt: iso(r.amount_set_at),
 });
 const agentState = (r: any): AgentStateRow => ({
   accountId: r.account_id, enabled: r.enabled, nextRunAt: iso(r.next_run_at), wakeReason: r.wake_reason, lastRunAt: iso(r.last_run_at), lastOutcome: r.last_outcome,
@@ -312,10 +317,10 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
       } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
     },
 
-    addObligation: (o: { accountId: string; grantRow: string; label: string; recipient: string; amount: bigint; firstDueAt: Date; intervalDays: number | null; maxOccurrences: number; leadMinutes: number; graceMinutes: number; message: string }) => one(obligation,
-      `INSERT INTO obligations (account_id, grant_row, label, recipient, amount, first_due_at, interval_days, max_occurrences, lead_minutes, grace_minutes, message, status)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'draft') RETURNING *`,
-      [o.accountId, o.grantRow, o.label, o.recipient, o.amount.toString(), o.firstDueAt, o.intervalDays, o.maxOccurrences, o.leadMinutes, o.graceMinutes, o.message]),
+    addObligation: (o: { accountId: string; grantRow: string; label: string; recipient: string; amount: bigint; firstDueAt: Date; intervalDays: number | null; maxOccurrences: number; leadMinutes: number; graceMinutes: number; message: string; variable?: boolean }) => one(obligation,
+      `INSERT INTO obligations (account_id, grant_row, label, recipient, amount, first_due_at, interval_days, max_occurrences, lead_minutes, grace_minutes, message, variable, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'draft') RETURNING *`,
+      [o.accountId, o.grantRow, o.label, o.recipient, o.amount.toString(), o.firstDueAt, o.intervalDays, o.maxOccurrences, o.leadMinutes, o.graceMinutes, o.message, !!o.variable]),
     obligation: (accountId: string, id: string) => one(obligation, "SELECT * FROM obligations WHERE account_id=$1 AND id=$2", [accountId, id]),
     obligations: (accountId: string) => many(obligation, "SELECT * FROM obligations WHERE account_id=$1 AND status <> 'draft' ORDER BY first_due_at", [accountId]),
     activateObligation: (accountId: string, id: string, signature: string) => one(obligation,
@@ -335,6 +340,19 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
        intent_row=COALESCE(intent_row, $4), updated_at=now() WHERE id=$1 RETURNING *`,
       [id, patch.status ?? null, patch.reason === null ? "" : patch.reason ?? null, patch.intentRow ?? null]),
 
+    occurrence: (accountId: string, id: string) => one(occurrence,
+      "SELECT o.* FROM obligation_occurrences o JOIN obligations b ON b.id = o.obligation_id WHERE b.account_id=$1 AND o.id=$2", [accountId, id]),
+    /** Records the owner's signed amount; only while the occurrence has not opened an intent. */
+    setOccurrenceAmount: (id: string, amount: bigint, message: string, signature: string) => one(occurrence,
+      `UPDATE obligation_occurrences SET amount=$2, amount_message=$3, amount_signature=$4, amount_set_at=now(), updated_at=now(),
+              status=CASE WHEN status='blocked' THEN 'scheduled' ELSE status END, reason=NULL
+        WHERE id=$1 AND intent_row IS NULL AND status IN ('scheduled', 'blocked') RETURNING *`, [id, amount.toString(), message, signature]),
+    /** Ties a CCTP transfer to an intent's approved plan, once. */
+    addIntentBridge: (b: { intentRow: string; planId: string; transferId: string; direction: "to_stellar" | "sol_to_stellar" }) => pool.query(
+      "INSERT INTO intent_bridges (intent_row, plan_id, transfer_id, direction) VALUES ($1,$2,$3,$4) ON CONFLICT (transfer_id) DO NOTHING RETURNING id",
+      [b.intentRow, b.planId, b.transferId, b.direction]).then((r) => (r.rowCount ?? 0) > 0),
+    intentBridges: async (intentRow: string) => (await pool.query("SELECT * FROM intent_bridges WHERE intent_row=$1 ORDER BY created_at", [intentRow])).rows
+      .map((r) => ({ id: r.id as string, intentRow: r.intent_row as string, planId: r.plan_id as string, transferId: r.transfer_id as string, direction: r.direction as "to_stellar" | "sol_to_stellar", createdAt: iso(r.created_at)! })),
     agentState: async (accountId: string) =>
       (await one(agentState, "SELECT * FROM agent_state WHERE account_id=$1", [accountId])) ??
       { accountId, enabled: false, nextRunAt: null, wakeReason: null, lastRunAt: null, lastOutcome: null, leaseHolder: null, leaseExpiresAt: null },
@@ -360,7 +378,9 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
         const left = (planned: bigint, moved: bigint | undefined) => (planned - (moved ?? 0n) > 0n ? planned - (moved ?? 0n) : 0n);
         // Treasury cash is held only within its own account; wallet USDC is the owner's, across accounts.
         if (p.account_id === accountId) treasury += left(sum((l) => l.kind === "reserve_cash"), done.reserve);
-        wallet += left(sum((l) => l.kind === "deposit" && l.source === "wallet"), done.deposit);
+        // Bridged USDC is the owner's wallet cash once it lands on Stellar: held for this plan until deposited.
+        const bridged = done.bridge ?? 0n, planned = sum((l) => l.kind === "deposit" && !!l.source?.startsWith("bridge:"));
+        wallet += left(sum((l) => l.kind === "deposit" && l.source === "wallet") + (bridged < planned ? bridged : planned), done.deposit);
       }
       return { treasury, wallet, plans: plans.length };
     },

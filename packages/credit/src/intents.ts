@@ -20,6 +20,17 @@ const MAX_LABEL = 40;
 const CALLS: Record<string, "open" | "reserve" | "deposit" | "settle" | "cancel" | "release"> = {
   open_intent: "open", reserve_cash: "reserve", deposit_for_intent: "deposit", settle_intent: "settle", cancel_intent: "cancel", release_intent: "release",
 };
+/** A bridge leg's route and the CCTP direction that carries it. */
+const BRIDGE_DIRECTION: Record<string, "to_stellar" | "sol_to_stellar"> = { "base-wallet": "to_stellar", "solana-wallet": "sol_to_stellar" };
+const bridgeLeg = (p: { quote: any; chosen: string | null }) =>
+  ((p.quote.options ?? []) as { id: string; legs: { kind: string; routeId?: string; amount: string }[] }[]).find((o) => o.id === p.chosen)?.legs.find((l) => l.kind === "bridge") as { routeId: string; amount: string } | undefined;
+
+/** The parts of a tracked CCTP transfer the intent needs. Amounts are CCTP's 6 decimals. */
+export interface BridgeTransfer {
+  id: string; direction: "to_stellar" | "sol_to_stellar" | "to_base" | "stellar_to_sol"; stellarAddress: string; state: string;
+  burnTx: string; mintTx: string | null; amount: string | null; fee: string | null; error: string | null;
+}
+
 const TERMINAL: Record<string, IntentRow["status"]> = { Settled: "settled", Canceled: "canceled", Released: "released" };
 
 function label(v: unknown, what: string) {
@@ -346,6 +357,42 @@ export function createIntentService(o: {
         await store.setIntent(i.id, current.settleTx && code !== "TX_REJECTED" ? { status: "unknown", reason: code } : { status: "open", reason: code });
       }
       return view(a.contract, (await store.intent(a.id, i.id))!);
+    },
+
+    /**
+     * Ties the owner's own CCTP transfer to this intent's approved plan. The caller looks the transfer up
+     * for the signed-in owner; here it must pay this owner's Stellar wallet, come from the chain the
+     * approved plan's bridge leg names, and the plan must still be the approved one.
+     */
+    async linkBridge(owner: string, id: string, row: string, planId: unknown, t: BridgeTransfer | null) {
+      const { a, i } = await ownIntent(owner, id, row);
+      if (!t || t.stellarAddress !== owner) throw new CreditError("NOT_FOUND", "No such transfer for your wallets.");
+      const p = typeof planId === "string" && /^[0-9a-f-]{36}$/.test(planId) ? await store.plan(i.id, planId) : null;
+      if (!p || p.status !== "approved") throw new CreditError("PLAN_CLOSED", "Approve a plan with a bridge step first.");
+      const leg = bridgeLeg(p);
+      if (!leg) throw new CreditError("NO_BRIDGE_LEG", "The approved plan has no bridge step.");
+      if (BRIDGE_DIRECTION[leg.routeId] !== t.direction) throw new CreditError("WRONG_DIRECTION", "That transfer does not come from the chain this plan bridges from.");
+      await store.addIntentBridge({ intentRow: i.id, planId: p.id, transferId: t.id, direction: BRIDGE_DIRECTION[leg.routeId]! });
+      return view(a.contract, i);
+    },
+
+    /**
+     * The bridge steps of an intent, each with its transfer's state as the bridge worker verified it. A
+     * transfer that arrived becomes one `bridge` receipt under its plan: the owner's USDC is now in their
+     * Stellar wallet, held for this plan until they deposit it.
+     */
+    async bridges(owner: string, id: string, row: string, lookup: (transferId: string) => Promise<BridgeTransfer | null>) {
+      const { i } = await ownIntent(owner, id, row);
+      const out = [];
+      for (const b of await store.intentBridges(i.id)) {
+        const t = await lookup(b.transferId);
+        if (!t) continue;
+        const net = t.amount !== null ? (BigInt(t.amount) - BigInt(t.fee ?? 0)) * 10n : null;
+        if (t.state === "COMPLETE" && t.mintTx && net !== null)
+          await store.addReceipt({ intentRow: i.id, kind: "bridge", txHash: t.mintTx, amount: net, ledger: null, by: "owner", planId: b.planId });
+        out.push({ transfer: t.id, plan: b.planId, direction: t.direction, state: t.state, burnTx: t.burnTx, mintTx: t.mintTx, error: t.error, arrived: net === null ? null : fromRaw(net), createdAt: b.createdAt });
+      }
+      return out;
     },
 
     /** The owner closes an unsettled intent: reservation and budget return. Never gated. */

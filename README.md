@@ -106,7 +106,10 @@ open_intent ──▶ reserve_cash / deposit_for_intent ──▶ FUNDED ──�
 ### 5. When an intent is short
 
 The planner reads the chain and quotes a plan in a fixed order: free treasury cash first, then the owner's own
-Stellar USDC, then **at most one** borrow leg for the rest. Each plan is a numbered, hashed revision with every
+Stellar USDC, then the owner's own USDC on Base or Solana bridged with Circle CCTP (no debt), and only then
+**at most one** borrow leg for the rest. A bridge step runs inside the intent card: the owner sends from their
+Base or Solana wallet, receives it in their Stellar wallet once Circle attests, and the arrival is recorded as a
+receipt under the plan before they deposit it. Each plan is a numbered, hashed revision with every
 excluded route and its reason. The owner approves one exact revision and signs each step in their own wallet;
 the intent counts as funded only when the contract shows the full amount reserved. Equora keeps every loan at
 or below **35% of the collateral's value**, well inside each protocol's own limit.
@@ -130,7 +133,9 @@ See [docs/RECOVERY.md](docs/RECOVERY.md).
 
 The owner signs two kinds of plain text in their Stellar wallet (SEP-53; no transaction): an **operating policy**
 (largest payment, free-cash target, how much new debt it may *propose*, routes, how often it runs) and
-**bills**, one-off or recurring, each to a vendor on the agent's grant. From then on a scheduler runs each
+**bills**, one-off or recurring, each to a vendor on the agent's grant. A bill can be **variable**: the owner signs
+a cap ("up to 50 USDC every 30 days") and, before each payment, its exact amount; without that signature the
+agent opens nothing and raises a "set the amount" alert, and once a payment is open its amount is fixed. From then on a scheduler runs each
 account on its own clock. For each payment that comes due, the agent opens exactly one intent (keyed to that
 payment, so retries and duplicate triggers land on the same intent), reserves whatever free cash the account
 has, and, if cash is short, raises one approval card with the exact funding plan. Once the owner funds it, the
@@ -243,6 +248,7 @@ record to [`evidence/`](evidence). Links go to Stellar Expert.
 | **Intents, HTTP API:** the same flow signed in with both wallets, with every live route quoted and excluded routes explained | `pnpm test:intent-api` | [testnet-intent-api.json](evidence/testnet-intent-api.json), settle [`bf6b…0c13`](https://stellar.expert/explorer/testnet/tx/bf6b17958fc8c4bd0720ec75c3bcf58159a33d95b7c2f9fc88cf9016b0e30c13) |
 | **Intents, assistant:** drafted, planned and settled from plain-language requests; injection attempt moves nothing | `pnpm test:intent-agent` | [testnet-intent-agent.json](evidence/testnet-intent-agent.json), settle [`3875…a08d`](https://stellar.expert/explorer/testnet/tx/38757a2237f54d22dc3c0f25b971c43bc4ddc2848645a718aec582f962caa08d) |
 | **Treasury agent, no chat:** owner signs a policy and a 5 USDC bill; on the clock alone the agent opens it, reserves the 2 free USDC and asks for 3; the owner deposits 3 and the agent settles exactly 5. Parallel triggers, a web app restart and later ticks double nothing; after a revoke the next bill is blocked | `pnpm test:agent-autonomous 1`, restart, `… 2` | [testnet-agent-autonomous.json](evidence/testnet-agent-autonomous.json), open [`d4f1…d691`](https://stellar.expert/explorer/testnet/tx/d4f1e4c274ca46764d7bda6665db868460668a93c96c86a24ba05e6b8a22d691), reserve [`51c7…c0bb`](https://stellar.expert/explorer/testnet/tx/51c78fbcd3ae56b9a099f4da6b21897e770c3746a44d7ef33a4a3b898e72c0bb), settle [`de4d…7719`](https://stellar.expert/explorer/testnet/tx/de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719) |
+| **Variable bill and an in-intent bridge:** the owner signs "up to 5 USDC"; the agent opens nothing until the owner signs 2, then pays exactly 2 on the clock alone. A 2 USDC intent is funded from the owner's own Base Sepolia USDC: burned on Base, received on Stellar, recorded as a bridge receipt, deposited and settled | `pnpm test:bills-bridge` | [testnet-bills-bridge.json](evidence/testnet-bills-bridge.json), Base burn [`0x566d…3547`](https://sepolia.basescan.org/tx/0x566d805c052acf9c804882e5d83b4e914e4cab733d41862b260d44432e453547), Stellar mint [`b824…ec0e`](https://stellar.expert/explorer/testnet/tx/b824318d8f26160377342d2b1b2de9cef2c25fe325392e0e87a0cd863b6cec0e), agent settle [`d193…16d7`](https://stellar.expert/explorer/testnet/tx/d1930fd954956c628769539e696da8664362286a80740b01335d9d2a6bf716d7) |
 | **Event index and holds:** an approved plan's cash is held back from another intent's plan; a reservation signed outside the app becomes a receipt after one index pass and is counted once; the owner's Base Sepolia USDC is quoted as a debt-free bridge leg | `pnpm test:index-holds` | [testnet-index-holds.json](evidence/testnet-index-holds.json), outside reserve [`e6a3…26f2`](https://stellar.expert/explorer/testnet/tx/e6a36d7d398ab9e2fb4e731e862fcfe9d103ec3dd9d5982c238c26cd4cce26f2) |
 | **Intents, loan-funded:** wallet held back, so the plan funds 3 of 5 USDC with one XOXNO loan; owner borrows to their wallet, deposits it, the grant's key settles, then the loan is repaid in full and the XLM withdrawn | `pnpm test:intent-loan` | [testnet-intent-loan.json](evidence/testnet-intent-loan.json), borrow [`de11…f2f`](https://stellar.expert/explorer/testnet/tx/de11ebeaf1a5d161f9f41945b98055dd60535deb062915e14f33de9b3c30cf2f), settle [`94a1…7ea9`](https://stellar.expert/explorer/testnet/tx/94a1e6579347f61820f4bc4859565fe9f9696283d80d447ee42985d0e4a67ea9), repay [`638d…3fb`](https://stellar.expert/explorer/testnet/tx/638d34d201b237c7b6899a9372d4a8eb4ff3d5a8dc51368ff7f5394227d0d3fb) |
 | Contract: grants, caps, refusals, revoke, owner withdraw | `pnpm test:credit-account` | [testnet-credit-account.json](evidence/testnet-credit-account.json), contract [`CCUC…LTMY`](https://stellar.expert/explorer/testnet/contract/CCUCEFWNVKTHKCCIMPRXTCKRTKYB77WNZG7CBPOU7JYUPFEHO5JILTMY) |
@@ -306,10 +312,10 @@ All settings live in `apps/web/.env.local`. The full list, with comments, is in 
 ## Testing
 
 ```sh
-pnpm test              # unit tests: 20 files, 144 tests
+pnpm test              # unit tests: 20 files, 149 tests
 pnpm typecheck         # root and web app
 pnpm test:contract     # Soroban contract tests (cargo): 37 tests, 11 on intents, 2 on action flags, 3 on storage TTL and archival
-pnpm test:db           # store, worker and agent-alert tests against Postgres
+pnpm test:db           # store, worker, agent-alert, bill-amount and bridge-leg tests against Postgres
 pnpm test:fork         # Morpho lifecycle on a local Base fork (Foundry)
 ```
 
@@ -350,8 +356,9 @@ What V4 asked for and what is built is tracked in [docs/V4-STATUS.md](docs/V4-ST
   agent needs an account made with the current contract.
 - **The agent's clock runs in the web app.** The monitor worker only calls it. If the worker stops, no new
   agent actions happen; nothing in flight is lost, since state and leases are in Postgres.
-- **Bridged own USDC is quoted, then done on the Transfers page.** The planner offers the owner's Base or Solana
-  USDC as a debt-free CCTP leg; the bridge itself is the existing Transfers flow, then a deposit.
+- **A bridge leg waits for Circle.** Standard CCTP finality on testnet took about 15-20 minutes. Solana needs a
+  linked Solana wallet; the agent itself never bridges, it only proposes the leg.
+- **Variable bills are counted at their cap** in the shortfall figure until the owner signs the amount.
 - **Loans fund intents through the owner's wallet.** A loan lands in the owner's wallet and is then deposited into
   the intent, each step signed by the owner. On testnet only XOXNO can do this: Morpho and Kamino are mainnet
   markets, so the planner lists them as excluded for a testnet treasury.

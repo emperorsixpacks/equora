@@ -4,9 +4,9 @@ import { api, short } from "../lib/api";
 import { useSession } from "../lib/session";
 
 type Step = { at: string; action: string; occurrence?: string; ok: boolean; detail: string; tx?: string };
-type Occurrence = { id: string; seq: number; dueAt: string; status: string; reason: string | null; intent: string | null; updatedAt: string };
+type Occurrence = { id: string; seq: number; dueAt: string; status: string; reason: string | null; intent: string | null; updatedAt: string; amount: string | null; amountSetAt: string | null };
 type Obligation = {
-  id: string; label: string; recipient: string; amount: string; grant: string; firstDueAt: string; intervalDays: number | null; maxOccurrences: number;
+  id: string; label: string; recipient: string; amount: string; variable: boolean; grant: string; firstDueAt: string; intervalDays: number | null; maxOccurrences: number;
   leadMinutes: number; graceMinutes: number; status: string; approvedAt: string | null; occurrences: Occurrence[];
 };
 type Approval = {
@@ -188,7 +188,7 @@ export function AgentConsole({ accountId, grants, known, explorer, onChange, set
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h4 className="text-lg font-black">{o.label}</h4>
-                  <p className="text-sm text-muted"><span className="num text-ink">{o.amount}</span> USDC to {known.find((k) => k.address === o.recipient)?.label ?? short(o.recipient)}, {o.intervalDays ? `every ${o.intervalDays} days, ${o.maxOccurrences} times` : "once"}</p>
+                  <p className="text-sm text-muted">{o.variable && "Up to "}<span className="num text-ink">{o.amount}</span> USDC to {known.find((k) => k.address === o.recipient)?.label ?? short(o.recipient)}, {o.intervalDays ? `every ${o.intervalDays} days, ${o.maxOccurrences} times` : "once"}</p>
                 </div>
                 <span className={`chip shrink-0 ${o.status === "active" ? "border-room text-room" : "border-line text-muted"}`}>{o.status === "active" ? "Active" : "Paused"}</span>
               </div>
@@ -199,6 +199,17 @@ export function AgentConsole({ accountId, grants, known, explorer, onChange, set
                     <span>{time(x.dueAt)}</span>
                     {x.reason && <span className="text-xs text-muted">{pretty(x.reason)}</span>}
                     {x.intent && <a className="text-xs font-semibold underline" href={`#intent-${x.intent}`}>Intent</a>}
+                    {o.variable && x.amount && <span className="text-xs"><span className="num">{x.amount}</span> USDC, signed</span>}
+                    {o.variable && o.status === "active" && !x.intent && ["scheduled", "blocked"].includes(x.status) && (
+                      <BillAmount cap={o.amount} signed={x.amount} busy={busy}
+                        onSign={(amount) => act(async () => {
+                          const d = await api<{ message: string }>(`${base}/occurrences/${x.id}/amount-drafts`, { amount });
+                          const signature = await signStellarMessage(d.message);
+                          await api(`${base}/occurrences/${x.id}/amount-confirm`, { amount, signature });
+                          return `${amount} USDC signed for ${o.label} on ${time(x.dueAt)}. The agent opens it when it is due.`;
+                        })}
+                        onSkip={() => act(async () => { await api(`${base}/occurrences/${x.id}/skip`, {}); return `${o.label} on ${time(x.dueAt)} skipped. Nothing is paid.`; })} />
+                    )}
                   </li>
                 ))}
               </ol>
@@ -245,6 +256,22 @@ export function AgentConsole({ accountId, grants, known, explorer, onChange, set
         </ul>
       </section>
     </div>
+  );
+}
+
+/** A variable bill's amount for one payment: typed, then signed as exact text in the owner's wallet. */
+function BillAmount({ cap, signed, busy, onSign, onSkip }: { cap: string; signed: string | null; busy: boolean; onSign: (amount: string) => void; onSkip: () => void }) {
+  const [open, setOpen] = useState(!signed);
+  const [amount, setAmount] = useState(signed ?? "");
+  if (!open) return <button className="text-xs font-semibold underline" disabled={busy} onClick={() => setOpen(true)}>Change</button>;
+  return (
+    <span className="flex basis-full flex-wrap items-center gap-2 pt-1">
+      <label className="text-xs text-muted">{signed ? "New amount" : "Amount needed"}, up to {cap}
+        <input className="field ml-2 inline-block h-8 w-24 py-0 text-sm" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value.trim())} />
+      </label>
+      <button className="btn btn-primary min-h-8 px-3 text-xs" disabled={busy || !amount || Number(amount) <= 0 || Number(amount) > Number(cap)} onClick={() => onSign(amount)}>Sign amount</button>
+      <button className="btn btn-secondary min-h-8 px-3 text-xs" disabled={busy} onClick={onSkip}>Skip this one</button>
+    </span>
   );
 }
 
@@ -299,7 +326,7 @@ function PolicyCard({ policy, busy, onSave }: { policy: Policy | null; busy: boo
 
 function NewBill({ busy, grants, onSave }: {
   busy: boolean; grants: GrantLite[];
-  onSave: (b: { grant: string; recipient: string; amount: string; label: string; firstDueAt: string; intervalDays?: number; maxOccurrences?: number; leadMinutes: number }) => void;
+  onSave: (b: { grant: string; recipient: string; amount: string; variable?: boolean; label: string; firstDueAt: string; intervalDays?: number; maxOccurrences?: number; leadMinutes: number }) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [grant, setGrant] = useState(grants[0]?.id ?? "");
@@ -311,6 +338,7 @@ function NewBill({ busy, grants, onSave }: {
   const [repeat, setRepeat] = useState("");
   const [times, setTimes] = useState("4");
   const [lead, setLead] = useState("60");
+  const [variable, setVariable] = useState(false);
   const to = recipient || g?.onChain?.recipients[0]?.address || "";
   if (!grants.length) return (
     <p className="rounded-[1.5rem] border-2 border-dashed border-ink/30 p-6 text-sm text-muted">To add bills, give the agent a grant that may open, reserve and settle, on an account made with per-action grants.</p>
@@ -327,16 +355,19 @@ function NewBill({ busy, grants, onSave }: {
         <label className="col-span-2 text-sm text-muted">Name<input className="field" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} /></label>
         <label className="text-sm text-muted">Paid under<select className="field" value={g?.id ?? ""} onChange={(e) => { setGrant(e.target.value); setRecipient(""); }}>{grants.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select></label>
         <label className="text-sm text-muted">To<select className="field" value={to} onChange={(e) => setRecipient(e.target.value)}>{g?.onChain?.recipients.map((r) => <option key={r.address} value={r.address}>{r.label ?? short(r.address)}</option>)}</select></label>
-        <label className="text-sm text-muted">Amount (USDC)<input className="field" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value.trim())} /></label>
+        <label className="col-span-2 flex items-center gap-2 text-sm"><input type="checkbox" className="accent-ink" checked={variable} onChange={() => setVariable((v) => !v)} />The amount changes each time</label>
+        <label className="text-sm text-muted">{variable ? "Up to (USDC)" : "Amount (USDC)"}<input className="field" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value.trim())} /></label>
         <label className="text-sm text-muted">Due<input className="field" type="datetime-local" value={due} onChange={(e) => setDue(e.target.value)} /></label>
         <label className="text-sm text-muted">Repeat every (days)<input className="field" inputMode="numeric" placeholder="once" value={repeat} onChange={(e) => setRepeat(e.target.value.trim())} /></label>
         {repeat ? <label className="text-sm text-muted">How many times<input className="field" inputMode="numeric" value={times} onChange={(e) => setTimes(e.target.value.trim())} /></label>
           : <label className="text-sm text-muted">Open it this early (min)<input className="field" inputMode="numeric" value={lead} onChange={(e) => setLead(e.target.value.trim())} /></label>}
       </div>
-      <p className="mt-2 text-xs text-muted">You sign the exact bill text. The agent opens it on chain before the due time and settles it once it is fully funded.</p>
+      <p className="mt-2 text-xs text-muted">{variable
+        ? "You sign the bill and its cap now, then each payment's exact amount before it is due. Without that signature the agent pays nothing."
+        : "You sign the exact bill text. The agent opens it on chain before the due time and settles it once it is fully funded."}</p>
       <div className="mt-4 flex gap-3">
         <button className="btn btn-primary" disabled={busy || !g || !to || !amount || !label || !due} onClick={() => onSave({
-          grant: g!.id, recipient: to, amount, label, firstDueAt: new Date(due).toISOString(), leadMinutes: Number(lead) || 0,
+          grant: g!.id, recipient: to, amount, label, ...(variable ? { variable: true } : {}), firstDueAt: new Date(due).toISOString(), leadMinutes: Number(lead) || 0,
           ...(repeat ? { intervalDays: Number(repeat), maxOccurrences: Number(times) } : {}),
         })}>Sign bill</button>
         <button className="btn btn-secondary" onClick={() => setOpen(false)}>Cancel</button>
