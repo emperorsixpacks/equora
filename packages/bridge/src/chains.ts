@@ -190,6 +190,8 @@ export function createChains(env: Env, opts: { baseRpc?: string; stellarRpc?: st
   }
 
   return {
+    /** Circle's Standard Transfer fee ceiling for a burn of `amount` (6-decimal units). */
+    maxFee,
     env, chain, route, ports, usdcSac,
     stellarRpcUrl: opts.stellarRpc || net.stellar.rpc,
     passphrase,

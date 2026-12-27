@@ -3,6 +3,7 @@ import type { Address } from "viem";
 import { fromRaw } from "../../../packages/credit/src/index";
 import type { CreditService } from "../../../packages/credit/src/service";
 import type { Card, Params, Tool } from "./agent";
+import { fundingRouter } from "./funding";
 import { riskFor } from "./risk";
 
 type Detail = Awaited<ReturnType<CreditService["detail"]>>;
@@ -67,13 +68,28 @@ function directory(s: Awaited<ReturnType<typeof scope>>) {
   };
 }
 
-export async function agentTools(o: { svc: CreditService; owner: string; base: Address; runKey: string }): Promise<{ tools: Tool[]; context: string }> {
+export async function agentTools(o: { svc: CreditService; owner: string; base: Address; solana?: string; runKey: string }): Promise<{ tools: Tool[]; context: string }> {
   const s = await scope(o.svc, o.owner);
   const tools = buildTools(o, s);
   return { tools, context: JSON.stringify(directory(s)) };
 }
 
-function buildTools(o: { svc: CreditService; owner: string; base: Address; runKey: string }, s: Awaited<ReturnType<typeof scope>>): Tool[] {
+type Proposal = Awaited<ReturnType<CreditService["fundingProposal"]>>;
+type RouteView = { id: string; label: string; settlement: string; blockers: string[]; fees: string; borrowApy: number | null; interest30d: string | null; inApp: boolean };
+function proposalCard(p: Proposal, accountId: string, paymentId: string): Card {
+  const routes = p.routes as RouteView[];
+  return {
+    type: "FUNDING_PROPOSAL", title: `${p.shortfall} USDC short. Funding options for you to review`, accountId, paymentId, proposalId: p.id, routes,
+    lines: routes.map((r) => `${r.label}: ${r.blockers.length ? `not available (${r.blockers[0]})` : "available"}`),
+  };
+}
+const proposalFacts = (p: Proposal) => ({
+  shortfallUsdc: p.shortfall, expiresAt: p.expiresAt, note: p.note,
+  routes: (p.routes as RouteView[]).map((r) => ({ route: r.label, kind: r.settlement, usable: !r.blockers.length, why: r.blockers, feesUsdc: r.fees, variableApy: r.borrowApy, interest30dUsdc: r.interest30d })),
+});
+
+function buildTools(o: { svc: CreditService; owner: string; base: Address; solana?: string; runKey: string }, s: Awaited<ReturnType<typeof scope>>): Tool[] {
+  const router = () => fundingRouter({ owner: o.owner, base: o.base, solana: o.solana, walletUsdc: () => o.svc.chain.usdcBalance(o.owner) });
   const aId = (d: Detail) => s.idOf(s.accounts, (x) => x === d)!;
   const gId = (gid: string) => s.idOf(s.grants, (x) => x.grant.id === gid);
   const need = <T>(m: Map<string, T>, key: string, what: string) => {
@@ -139,7 +155,7 @@ function buildTools(o: { svc: CreditService; owner: string; base: Address; runKe
         const p = await o.svc.preview(o.owner, r.account.id, r.grant.id, r.vendor.address, a.amount);
         const shortfall = SHORTFALL.has(p.code);
         return {
-          result: { ok: p.ok, code: p.code, meaning: why(p.code) || "would be accepted" }, summary: `preview ${p.code}`,
+          result: { ok: p.ok, code: p.code, meaning: why(p.code) || "would be accepted", ...(shortfall ? { next: "Every rule passes; only cash is short. If the owner asked to pay, call create_payment_request: it records the payment as waiting for funds and prepares funding options for the owner." } : {}) }, summary: `preview ${p.code}`,
           card: p.ok
             ? { type: "READY_TO_PAY", title: `${a.amount} USDC to ${r.name} fits ${r.grant.label}'s limits`, lines: ["Nothing has been paid. Ask to pay to create a request."] }
             : { type: shortfall ? "NEEDS_FUNDS" : "DENIED", title: `${a.amount} USDC to ${r.name}: ${why(p.code)}`, lines: shortfall ? ["Deposit more USDC into the account to cover it."] : [] },
@@ -158,6 +174,11 @@ function buildTools(o: { svc: CreditService; owner: string; base: Address; runKe
           // One request per owner message: a retried message returns the same request.
           idempotencyKey: `chat-${o.runKey}`,
         }, { execute: false }))!;
+        if (p.status === "needs_funds") {
+          // Every rule passes but cash is short: compare funding routes for the owner. Nothing is borrowed.
+          const prop = await o.svc.fundingProposal(o.owner, r.account.id, p.id, router());
+          return { result: { status: "needs_funds", ...proposalFacts(prop) }, summary: `request needs funds ${prop.shortfall}`, card: proposalCard(prop, r.account.id, p.id) };
+        }
         const waiting = p.status === "awaiting_owner";
         return {
           result: { status: waiting ? "waiting_for_owner_approval" : p.status, reason: why(p.reason) || undefined }, summary: `request ${p.status} ${p.reason ?? ""}`,
@@ -185,9 +206,21 @@ function buildTools(o: { svc: CreditService; owner: string; base: Address; runKe
         const card: Card | undefined = one && (one.status === "confirmed"
           ? { type: "PAID", title: `Paid ${one.amountUsdc} USDC to ${one.vendorName ?? one.vendor}`, lines: [], txHash: one.txHash ?? undefined }
           : one.status === "awaiting_owner" ? { type: "OWNER_APPROVAL_REQUIRED", title: `Waiting for you: ${one.amountUsdc} USDC to ${one.vendorName ?? one.vendor}`, lines: [], accountId: one.accountId, paymentId: one.paymentId }
+          : one.status === "needs_funds" ? { type: "NEEDS_FUNDS", title: `${one.amountUsdc} USDC to ${one.vendorName ?? one.vendor} is waiting for funds`, lines: ["Ask me to compare funding routes, or use Fund it in Receipts."] }
           : ["submitted", "signing", "unknown"].includes(one.status) ? { type: "PAYMENT_PENDING", title: `${one.amountUsdc} USDC to ${one.vendorName ?? one.vendor} is on its way`, lines: [], txHash: one.txHash ?? undefined }
           : { type: "DENIED", title: `${one.amountUsdc} USDC to ${one.vendorName ?? one.vendor}: ${one.status}`, lines: one.reason ? [one.reason] : [] });
         return { result: result.map(({ paymentId, accountId, txHash, ...r }) => r), card, summary: `${result.length} payments` };
+      },
+    },
+    {
+      name: "compare_funding_routes",
+      description: "For a payment ALREADY recorded and waiting on funds (for a new payment, call create_payment_request instead): the exact shortfall and every way to cover it (your wallet, native Stellar borrowing, Base or Solana borrowing bridged with CCTP), with fees, rates, risks and what blocks each. Compares only; nothing is borrowed.",
+      parameters: params({ payment: id("P", "payment ID; omit for the latest payment waiting on funds") }, []),
+      async run(a) {
+        const pick = a.payment ? need(s.payments, a.payment, "payment") : [...s.payments.values()].find((x) => x.payment.status === "needs_funds");
+        if (!pick) throw Object.assign(new Error("no payment is waiting for funds"), { code: "NOT_FOUND" });
+        const prop = await o.svc.fundingProposal(o.owner, pick.account.id, pick.payment.id, router());
+        return { result: proposalFacts(prop), summary: `proposal ${prop.shortfall}`, card: proposalCard(prop, pick.account.id, pick.payment.id) };
       },
     },
     {

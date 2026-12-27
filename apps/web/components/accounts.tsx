@@ -4,6 +4,7 @@ import { api, short } from "../lib/api";
 import { useSession } from "../lib/session";
 import { sendStellar } from "../lib/wallets";
 import { AgentChat } from "./agent-chat";
+import { FundingProposal } from "./funding-proposal";
 import { Shell } from "./shell";
 
 type Net = { env: "testnet" | "mainnet"; passphrase: string; rpc: string };
@@ -32,6 +33,7 @@ const REASON: Record<string, string> = {
   RECIPIENT_NOT_ALLOWED: "that vendor is not on this agent's list",
   PROTECTED_BALANCE: "it would dip into the protected balance",
   INSUFFICIENT_FUNDS: "the account does not hold enough USDC",
+  OWNER_CANCELLED: "you declined it",
   GRANT_REVOKED: "this agent's access was revoked",
   GRANT_EXPIRED: "this agent's access expired",
   ACCOUNT_PAUSED: "the account is paused",
@@ -42,7 +44,7 @@ const REASON: Record<string, string> = {
   STALE_POLICY: "the rules changed while this was prepared; try again",
 };
 const reason = (c: string | null) => (c ? REASON[c] ?? c.toLowerCase().replaceAll("_", " ") : "");
-const STATUS: Record<string, string> = { confirmed: "Paid", refused: "Refused", submitted: "Sending", signing: "Signing", unknown: "Checking", failed: "Failed", created: "Queued" };
+const STATUS: Record<string, string> = { needs_funds: "Needs funds", awaiting_owner: "Waiting for you", cancelled: "Cancelled", confirmed: "Paid", refused: "Refused", submitted: "Sending", signing: "Signing", unknown: "Checking", failed: "Failed", created: "Queued" };
 const when = (s: number) => new Date(s * 1000).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 const pct = (a: string, b: string | null) => (b && Number(b) > 0 ? Math.min(100, (Number(a) / Number(b)) * 100) : 0);
 
@@ -131,15 +133,16 @@ export function Accounts() {
             )}
             {list && list.length === 0 && <CreateAccount busy={busy} run={run} sign={sign} onCreated={(id) => setSelected(id)} testnet={net?.env === "testnet"} />}
             {detail && (
-              <AccountView d={detail} busy={busy} explorer={explorer} ownerAction={ownerAction} run={run}
+              <AccountView d={detail} busy={busy} explorer={explorer} ownerAction={ownerAction} run={run} sign={sign}
+                refresh={() => { void load(); void loadDetail(detail.id).catch(() => {}); }}
                 pay={(body) => run(async () => {
                   const p = await api<Payment>(`${base}/payments`, { ...body, idempotencyKey: crypto.randomUUID() });
-                  return p.status === "confirmed" ? `Paid ${p.amount} USDC with the agent's key. No owner signature needed.` : p.status === "refused" ? `Refused: ${reason(p.reason)}.` : `Payment ${STATUS[p.status] ?? p.status}.`;
+                  return p.status === "confirmed" ? `Paid ${p.amount} USDC with the agent's key. No owner signature needed.` : p.status === "needs_funds" ? "Every rule passes, but the account is short of cash. Review the funding options in Receipts." : p.status === "refused" ? `Refused: ${reason(p.reason)}.` : `Payment ${STATUS[p.status] ?? p.status}.`;
                 })}
                 testUsdc={() => run(async () => { await sign((await api<{ xdr: string }>("/api/credit-accounts", { action: "test-usdc", amount: "5" })).xdr); return "Bought 5 test USDC."; })} />
             )}
             {status && <p aria-live="polite" className={`mt-4 text-sm break-all ${status.failed ? "text-danger" : ""}`}>{status.text}</p>}
-            {list && <AgentChat explorer={(h) => explorer("tx", h)} onChange={() => { void load(); if (selected) void loadDetail(selected).catch(() => {}); }} />}
+            {list && <AgentChat sign={sign} explorer={(h) => explorer("tx", h)} onChange={() => { void load(); if (selected) void loadDetail(selected).catch(() => {}); }} />}
           </>
         )}
       </div>
@@ -178,14 +181,20 @@ function CreateAccount({ busy, run, sign, onCreated, testnet }: {
   );
 }
 
-function AccountView({ d, busy, explorer, ownerAction, pay, testUsdc }: {
+function AccountView({ d, busy, explorer, ownerAction, pay, testUsdc, run, sign, refresh }: {
   d: Detail; busy: boolean; explorer: (k: "tx" | "contract", id: string) => string;
+  sign: (xdr: string) => Promise<string>; refresh: () => void;
   ownerAction: OwnerAction;
   run: (fn: () => Promise<string | void>) => Promise<boolean>;
   pay: (body: { grant: string; recipient: string; amount: string; memo?: string }) => Promise<boolean>;
   testUsdc: () => Promise<unknown>;
 }) {
   const [move, setMove] = useState("");
+  const [funding, setFunding] = useState<string | null>(null);
+  const decide = (id: string, action: "execute" | "cancel") => run(async () => {
+    const r = await api<Payment>(`/api/credit-accounts/${d.id}/payments/${id}/${action}`, {});
+    return r.status === "confirmed" ? `Paid ${r.amount} USDC with the agent's key.` : `Payment ${STATUS[r.status] ?? r.status}${r.reason ? `: ${reason(r.reason)}` : ""}.`;
+  });
   const c = d.chain;
   const active = d.grants.filter((g) => g.status === "active");
   return (
@@ -233,7 +242,13 @@ function AccountView({ d, busy, explorer, ownerAction, pay, testUsdc }: {
             <span className="flex items-center gap-3 text-xs text-muted">
               {d.grants.find((g) => g.id === p.grant)?.label}
               {p.txHash && <a className="text-action underline" href={explorer("tx", p.txHash)} target="_blank" rel="noreferrer">tx</a>}
+              {p.status === "needs_funds" && <button className="font-semibold text-action underline" onClick={() => setFunding(funding === p.id ? null : p.id)}>{funding === p.id ? "Hide" : "Fund it"}</button>}
+              {p.status === "awaiting_owner" && <>
+                <button className="font-semibold text-action underline" disabled={busy} onClick={() => decide(p.id, "execute")}>Approve</button>
+                <button className="underline" disabled={busy} onClick={() => decide(p.id, "cancel")}>Decline</button>
+              </>}
             </span>
+            {funding === p.id && <div className="w-full"><FundingProposal accountId={d.id} paymentId={p.id} sign={sign} onDone={refresh} explorer={(h) => explorer("tx", h)} /></div>}
           </li>
         ))}
       </ul>

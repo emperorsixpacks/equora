@@ -8,6 +8,10 @@ export interface GrantRow {
   id: string; accountId: string; label: string; delegate: string; status: "pending" | "active" | "revoked";
   grantId: number | null; createTx: string | null; revokeTx: string | null; createdAt: string;
 }
+export interface ProposalRow {
+  id: string; accountId: string; paymentId: string; shortfall: string; routes: unknown[]; status: "open" | "funded" | "declined" | "expired";
+  chosen: string | null; fundTx: string | null; expiresAt: string; createdAt: string;
+}
 export interface PaymentRow {
   id: string; accountId: string; grantRow: string; idempotencyKey: string; requestedBy: "owner" | "agent";
   recipient: string; amount: string; memo: string | null; status: string; reason: string | null;
@@ -23,6 +27,11 @@ const payment = (r: any): PaymentRow => ({
   id: r.id, accountId: r.account_id, grantRow: r.grant_row, idempotencyKey: r.idempotency_key, requestedBy: r.requested_by,
   recipient: r.recipient, amount: String(r.amount), memo: r.memo, status: r.status, reason: r.reason, txHash: r.tx_hash,
   sequence: r.sequence === null ? null : String(r.sequence), ledger: r.ledger, createdAt: r.created_at, updatedAt: r.updated_at,
+});
+
+const proposal = (r: any): ProposalRow => ({
+  id: r.id, accountId: r.account_id, paymentId: r.payment_id, shortfall: String(r.shortfall), routes: r.routes, status: r.status,
+  chosen: r.chosen, fundTx: r.fund_tx, expiresAt: new Date(r.expires_at).toISOString(), createdAt: r.created_at,
 });
 
 export function createCreditStore(connectionString: string, schemaPath = fileURLToPath(new URL("./schema.sql", import.meta.url))) {
@@ -74,14 +83,29 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
       return { row: (await one(payment, "SELECT * FROM payment_requests WHERE account_id=$1 AND idempotency_key=$2", [p.accountId, p.key]))!, created: false };
     },
     /** Only one caller can move a request from created to signing. */
-    claimPayment: (id: string) => one(payment, "UPDATE payment_requests SET status='signing', updated_at=now() WHERE id=$1 AND status IN ('created', 'awaiting_owner') RETURNING *", [id]),
+    claimPayment: (id: string) => one(payment, "UPDATE payment_requests SET status='signing', updated_at=now() WHERE id=$1 AND status IN ('created', 'awaiting_owner', 'needs_funds') RETURNING *", [id]),
     cancelPayment: (accountId: string, id: string) => one(payment,
-      "UPDATE payment_requests SET status='cancelled', reason='OWNER_CANCELLED', updated_at=now() WHERE account_id=$1 AND id=$2 AND status='awaiting_owner' RETURNING *", [accountId, id]),
+      "UPDATE payment_requests SET status='cancelled', reason='OWNER_CANCELLED', updated_at=now() WHERE account_id=$1 AND id=$2 AND status IN ('awaiting_owner', 'needs_funds') RETURNING *", [accountId, id]),
     setPayment: (id: string, patch: { status: string; reason?: string | null; txHash?: string; sequence?: bigint; ledger?: number | null }) => one(payment,
       `UPDATE payment_requests SET status=$2, reason=COALESCE($3, reason), tx_hash=COALESCE($4, tx_hash), sequence=COALESCE($5, sequence),
        ledger=COALESCE($6, ledger), updated_at=now() WHERE id=$1 RETURNING *`,
       [id, patch.status, patch.reason ?? null, patch.txHash ?? null, patch.sequence?.toString() ?? null, patch.ledger ?? null]),
     payments: (accountId: string, limit = 50) => many(payment, "SELECT * FROM payment_requests WHERE account_id=$1 ORDER BY created_at DESC LIMIT $2", [accountId, limit]),
+    // ----- Funding proposals -----
+    openProposal: (paymentId: string) => one(proposal, "SELECT * FROM funding_proposals WHERE payment_id=$1 AND status='open'", [paymentId]),
+    latestProposal: (paymentId: string) => one(proposal, "SELECT * FROM funding_proposals WHERE payment_id=$1 ORDER BY created_at DESC LIMIT 1", [paymentId]),
+    proposal: (accountId: string, id: string) => one(proposal, "SELECT * FROM funding_proposals WHERE account_id=$1 AND id=$2", [accountId, id]),
+    /** One open proposal per payment: a concurrent duplicate returns the existing one. */
+    async addProposal(p: { accountId: string; paymentId: string; shortfall: bigint; routes: unknown[]; expiresAt: Date }) {
+      const r = await one(proposal, `INSERT INTO funding_proposals (account_id, payment_id, shortfall, routes, status, expires_at)
+        VALUES ($1,$2,$3,$4,'open',$5) ON CONFLICT (payment_id) WHERE status = 'open' DO NOTHING RETURNING *`,
+        [p.accountId, p.paymentId, p.shortfall.toString(), JSON.stringify(p.routes), p.expiresAt]);
+      return r ?? (await one(proposal, "SELECT * FROM funding_proposals WHERE payment_id=$1 AND status='open'", [p.paymentId]))!;
+    },
+    setProposal: (id: string, status: ProposalRow["status"], extra: { chosen?: string; fundTx?: string } = {}) => one(proposal,
+      "UPDATE funding_proposals SET status=$2, chosen=COALESCE($3, chosen), fund_tx=COALESCE($4, fund_tx), updated_at=now() WHERE id=$1 RETURNING *",
+      [id, status, extra.chosen ?? null, extra.fundTx ?? null]),
+
     // ----- Agent audit -----
     addRun: async (env: CreditEnv, owner: string, runKey: string, model: string) =>
       (await pool.query("INSERT INTO agent_runs (env, owner, run_key, model) VALUES ($1,$2,$3,$4) RETURNING id", [env, owner, runKey, model])).rows[0].id as string,

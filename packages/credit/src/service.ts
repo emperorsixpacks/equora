@@ -5,7 +5,12 @@
  */
 import { Keypair, scValToNative } from "@stellar/stellar-sdk";
 import { CreditError, digest, fromRaw, sealSecret, testnetFriendbot, toRaw, validAccount, validContract, type Credit, type GrantTerms } from "./index";
-import type { CreditEnv, CreditStore, PaymentRow } from "./store";
+import { SHORTFALL_CODES, rank, shortfall, type FundingRoute } from "./funding";
+import type { CreditEnv, CreditStore, PaymentRow, ProposalRow } from "./store";
+
+/** Reads funding routes for a net shortfall. Supplied by the app, which knows the owner's linked wallets. */
+export type Router = (net: bigint) => Promise<FundingRoute[]>;
+const PROPOSAL_TTL_MS = 10 * 60_000;
 
 export interface Flags {
   /** Owner writes on mainnet. Off by default; testnet needs no flag. */
@@ -29,6 +34,8 @@ function days(v: unknown, min: number, max: number, what: string) {
 }
 const amount = (v: unknown) => toRaw(typeof v === "string" ? v : String(v ?? ""));
 const optionalAmount = (v: unknown) => (v === null || v === undefined || v === "" ? null : amount(v));
+
+const jsonRoute = (r: FundingRoute) => ({ ...r, netToAccount: fromRaw(r.netToAccount) });
 
 export function createCreditService(o: { credit: Credit; store: CreditStore; env: CreditEnv; key: () => Buffer; flags: Flags }) {
   const { credit, store, env } = o;
@@ -74,6 +81,7 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
     env,
     flags: o.flags,
     store,
+    chain: credit,
 
     async list(owner: string) {
       const rows = await store.accounts(env, owner);
@@ -245,6 +253,8 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
       const { row: p, created } = await store.addPayment({ accountId: a.id, grantRow: row.id, key, by: input.by, recipient: input.recipient, amount: raw, memo });
       if (!created) return this.reconcile(a.id, p);
       const check = await credit.preview(a.contract, row.grantId, input.recipient, raw);
+      // Every rule passes but the cash is short: keep the request so the owner can fund it.
+      if (SHORTFALL_CODES.has(check.code)) return store.setPayment(p.id, { status: "needs_funds", reason: check.code });
       if (check.code !== "OK") return store.setPayment(p.id, { status: "refused", reason: check.code });
       if (opts.execute === false) return store.setPayment(p.id, { status: "awaiting_owner" });
       return this.execute(owner, id, p.id);
@@ -255,12 +265,13 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
       const a = await ownAccount(owner, id);
       const p = await store.payment(a.id, paymentId);
       if (!p) throw new CreditError("NOT_FOUND", "No such payment.");
-      if (p.status !== "created" && p.status !== "awaiting_owner") return this.reconcile(a.id, p);
+      if (!["created", "awaiting_owner", "needs_funds"].includes(p.status)) return this.reconcile(a.id, p);
       const row = (await store.grants(a.id)).find((g) => g.id === p.grantRow);
       if (!row?.grantId) return store.setPayment(p.id, { status: "refused", reason: "GRANT_NOT_FOUND" });
       const raw = BigInt(p.amount);
       // The world may have moved since the preview: check the live contract state once more.
       const check = await credit.preview(a.contract, row.grantId, p.recipient, raw);
+      if (SHORTFALL_CODES.has(check.code)) return store.setPayment(p.id, { status: "needs_funds", reason: check.code });
       if (check.code !== "OK") return store.setPayment(p.id, { status: "refused", reason: check.code });
       if (!o.flags.delegatePayments) return store.setPayment(p.id, { status: "refused", reason: "DELEGATE_PAYMENTS_DISABLED" });
       if (env === "mainnet" && !o.flags.mainnetWrites) return store.setPayment(p.id, { status: "refused", reason: "MAINNET_WRITES_DISABLED" });
@@ -290,6 +301,65 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
       const p = await store.cancelPayment(a.id, paymentId);
       if (!p) throw new CreditError("NOT_CANCELLABLE", "Only a request waiting for your approval can be cancelled.");
       return p;
+    },
+
+    // ----- Shortfall funding -----
+
+    /**
+     * The funding proposal for a payment waiting on funds: the exact net shortfall read from chain now,
+     * and every route compared. Reuses an open, unexpired proposal; never borrows or reserves anything.
+     */
+    async fundingProposal(owner: string, id: string, paymentId: string, router: Router) {
+      const a = await ownAccount(owner, id);
+      const p = await store.payment(a.id, paymentId);
+      if (!p) throw new CreditError("NOT_FOUND", "No such payment.");
+      if (p.status !== "needs_funds") throw new CreditError("NOT_SHORT", "This payment is not waiting for funds.");
+      const open = await store.openProposal(p.id);
+      if (open && Date.parse(open.expiresAt) > Date.now()) return this.proposalView(open);
+      if (open) await store.setProposal(open.id, "expired");
+      const v = await credit.account(a.contract);
+      const net = shortfall(BigInt(p.amount), v.balance, v.policy.floor);
+      if (net === 0n) throw new CreditError("NOT_SHORT", "The account now holds enough. Approve the payment to send it.");
+      const routes = rank(await router(net));
+      return this.proposalView(await store.addProposal({ accountId: a.id, paymentId: p.id, shortfall: net, routes: routes.map(jsonRoute), expiresAt: new Date(Date.now() + PROPOSAL_TTL_MS) }));
+    },
+    proposalView: (r: ProposalRow) => ({
+      id: r.id, payment: r.paymentId, shortfall: fromRaw(r.shortfall), status: r.status, chosen: r.chosen, fundTx: r.fundTx, expiresAt: r.expiresAt, routes: r.routes,
+      note: "A comparison for you to review. Nothing is borrowed or reserved until you sign it yourself.",
+    }),
+    /** The owner funds the shortfall from their own Stellar wallet: an exact deposit, for them to sign. */
+    async proposalDeposit(owner: string, id: string, proposalId: string) {
+      writable();
+      const a = await ownAccount(owner, id);
+      const r = await store.proposal(a.id, proposalId);
+      if (!r || r.status !== "open") throw new CreditError("PROPOSAL_CLOSED", "This proposal is no longer open.");
+      if (Date.parse(r.expiresAt) <= Date.now()) throw new CreditError("QUOTE_EXPIRED", "This proposal expired. Ask for a fresh one.");
+      const p = (await store.payment(a.id, r.paymentId))!;
+      const v = await credit.account(a.contract);
+      // Recomputed now: never more than what this payment still needs.
+      const net = shortfall(BigInt(p.amount), v.balance, v.policy.floor);
+      if (net === 0n) throw new CreditError("NOT_SHORT", "The account already holds enough.");
+      if (net > (await credit.usdcBalance(owner))) throw new CreditError("INSUFFICIENT_WALLET_USDC", "Your wallet holds less USDC than the shortfall.");
+      return { xdr: xdr(await credit.depositTx(owner, a.contract, net, digest(`topup:${r.id}`))), amount: fromRaw(net) };
+    },
+    /** Marks a proposal funded once the chain shows the account can now cover the payment. */
+    async proposalFunded(owner: string, id: string, proposalId: string, hash: string, chosen = "wallet") {
+      const a = await ownAccount(owner, id);
+      const r = await store.proposal(a.id, proposalId);
+      if (!r) throw new CreditError("NOT_FOUND", "No such proposal.");
+      if (r.status === "funded") return this.proposalView(r);
+      await succeeded(hash);
+      const p = (await store.payment(a.id, r.paymentId))!;
+      const v = await credit.account(a.contract);
+      if (shortfall(BigInt(p.amount), v.balance, v.policy.floor) > 0n) throw new CreditError("STILL_SHORT", "The account still holds too little for this payment.");
+      return this.proposalView((await store.setProposal(r.id, "funded", { chosen, fundTx: hash }))!);
+    },
+    async declineProposal(owner: string, id: string, proposalId: string) {
+      const a = await ownAccount(owner, id);
+      const r = await store.proposal(a.id, proposalId);
+      if (!r || r.status !== "open") throw new CreditError("PROPOSAL_CLOSED", "This proposal is no longer open.");
+      await store.cancelPayment(a.id, r.paymentId);
+      return this.proposalView((await store.setProposal(r.id, "declined"))!);
     },
 
     /** Settles a submitted or unknown payment from the chain. */

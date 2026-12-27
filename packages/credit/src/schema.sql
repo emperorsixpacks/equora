@@ -85,3 +85,23 @@ CREATE TABLE IF NOT EXISTS tool_events (
   ms          int NOT NULL,
   at          timestamptz NOT NULL DEFAULT now()
 );
+
+-- A payment that passes every rule but finds too little cash waits as needs_funds. Its funding
+-- proposal compares routes for the owner. It never represents funds, a loan or an approval.
+ALTER TABLE payment_requests DROP CONSTRAINT IF EXISTS payment_requests_status_check;
+ALTER TABLE payment_requests ADD CONSTRAINT payment_requests_status_check
+  CHECK (status IN ('created', 'awaiting_owner', 'needs_funds', 'cancelled', 'refused', 'signing', 'submitted', 'confirmed', 'failed', 'unknown'));
+CREATE TABLE IF NOT EXISTS funding_proposals (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id  uuid NOT NULL REFERENCES credit_accounts (id),
+  payment_id  uuid NOT NULL REFERENCES payment_requests (id),
+  shortfall   numeric(39, 0) NOT NULL CHECK (shortfall > 0),
+  routes      jsonb NOT NULL,
+  status      text NOT NULL CHECK (status IN ('open', 'funded', 'declined', 'expired')),
+  chosen      text,
+  fund_tx     text,
+  expires_at  timestamptz NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  updated_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS funding_proposals_open ON funding_proposals (payment_id) WHERE status = 'open';

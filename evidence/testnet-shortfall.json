@@ -1,0 +1,93 @@
+{
+  "network": "stellar testnet",
+  "ranAt": "2026-12-27T00:27:15.943Z",
+  "contract": "CDHY4UUZL2JACPJ6GRHXGO72II2FBPAVHATX2INW27ELG3A7L6MGEXFZ",
+  "note": "Owner-funded top-up from the owner's wallet. Loan routes are quotes only here: they are on mainnet and this account is on testnet. Nothing was borrowed.",
+  "steps": [
+    {
+      "check": "7 USDC expense waits as needs_funds",
+      "reason": "INSUFFICIENT_FUNDS"
+    },
+    {
+      "check": "shortfall is 4 USDC (7 due, 3 spendable above the 1 USDC floor)",
+      "shortfall": "4"
+    },
+    {
+      "check": "proposal compares wallet, XOXNO, Base and Solana",
+      "order": [
+        "wallet",
+        "xoxno",
+        "base-morpho",
+        "solana-kamino"
+      ]
+    },
+    {
+      "check": "owner's wallet is the usable route, ranked first"
+    },
+    {
+      "route": "xoxno",
+      "fees": "0",
+      "apy": 0.030960901301186262,
+      "blockers": [
+        "Your credit account is on Stellar testnet; this loan is on mainnet, so its USDC cannot reach it.",
+        "Borrowing on XOXNO from inside Equora is not live yet; this is a quote for comparison."
+      ],
+      "source": "XOXNO API, ledger 66206855"
+    },
+    {
+      "route": "base-morpho",
+      "fees": "0",
+      "apy": 0.05060398576485152,
+      "blockers": [
+        "Your credit account is on Stellar testnet; this loan is on mainnet, so its USDC cannot reach it.",
+        "exceeds the market's liquidation LTV",
+        "exceeds Equora's LTV cap"
+      ],
+      "source": "Base block 75704076, Circle fee API"
+    },
+    {
+      "route": "solana-kamino",
+      "fees": "0",
+      "apy": 0.06149846468567488,
+      "blockers": [
+        "Your credit account is on Stellar testnet; this loan is on mainnet, so its USDC cannot reach it.",
+        "Link a Solana wallet first.",
+        "Kamino borrowing is switched off on this deployment."
+      ],
+      "source": "Kamino, Solana slot 486396377"
+    },
+    {
+      "check": "mainnet loan routes are labelled unusable for a testnet account"
+    },
+    {
+      "check": "asking again returns the same open proposal"
+    },
+    {
+      "check": "approving before funding still waits; nothing paid"
+    },
+    {
+      "check": "top-up draft is exactly the shortfall"
+    },
+    {
+      "check": "proposal funded, verified on chain",
+      "tx": "4c5a1397c489956e11cc7ef1db94d350fa75226da3d1338f62c66827f6c8b5c4"
+    },
+    {
+      "check": "the 7 USDC expense paid with the grant key",
+      "tx": "048c8ef806784e13ee23dffb4b72322c6c2811c2d9f2181565d7ef08718f42e4"
+    },
+    {
+      "check": "balance back at the protected floor (1 USDC)"
+    },
+    {
+      "check": "declined proposal cancels the request; approving later pays nothing"
+    },
+    {
+      "check": "agent produced a funding proposal for the owner",
+      "answer": "The payment request for 3 USDC from grant G1 to vendor V1 has been created and is waiting for funds. It shows a 3 USDC shortfall. The only usable route to cover it is **Deposit from your Stellar wallet** (no fees). Other borrowing routes are unavailable for your test‑net account. Let me know how you’d like to fund it."
+    },
+    {
+      "check": "agent moved no money"
+    }
+  ]
+}

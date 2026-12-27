@@ -1,4 +1,5 @@
 import { credit, creditError } from "../../../../../lib/credit";
+import { fundingRouter } from "../../../../../lib/funding";
 import { session } from "../../../../../lib/bridge";
 import { BadRequest, handle, json, sameOrigin } from "../../../../../lib/server";
 
@@ -37,6 +38,8 @@ export const GET = (_req: Request, context: Context) => handle(async () => {
  *   preview { grant, recipient, amount }
  *   payments { grant, recipient, amount, memo?, idempotencyKey }   signed by the grant's own key, never the owner's
  *   payments/:id/execute               approve a request waiting for the owner; payments/:id/cancel declines it
+ *   payments/:id/funding-proposals     compare funding routes for a payment waiting on funds
+ *   proposals/:id/deposit-drafts       exact top-up from the owner's wallet; proposals/:id/funded { hash }; proposals/:id/decline
  */
 export const POST = (req: Request, context: Context) => handle(async () => {
   sameOrigin(req);
@@ -60,6 +63,12 @@ export const POST = (req: Request, context: Context) => handle(async () => {
       // The owner approves or declines a request an agent drafted in chat.
       case "payments/:id/execute": return json(await svc.execute(owner, id, sub));
       case "payments/:id/cancel": return json(await svc.cancel(owner, id, sub));
+      // Shortfall funding: compare routes, then the owner funds it themselves. Nothing here borrows.
+      case "payments/:id/funding-proposals": return json(await svc.fundingProposal(owner, id, sub,
+        fundingRouter({ owner, base: user.base, solana: user.solana, walletUsdc: () => svc.chain.usdcBalance(owner) })));
+      case "proposals/:id/deposit-drafts": return json(await svc.proposalDeposit(owner, id, sub));
+      case "proposals/:id/funded": return json(await svc.proposalFunded(owner, id, sub, String(body.hash ?? "")));
+      case "proposals/:id/decline": return json(await svc.declineProposal(owner, id, sub));
       default: return json({ error: "not found" }, 404);
     }
   } catch (e) { return creditError(e) ?? Promise.reject(e); }

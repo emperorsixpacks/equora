@@ -1,8 +1,9 @@
 "use client";
 import { useState } from "react";
 import { api } from "../lib/api";
+import { FundingProposal, type Proposal } from "./funding-proposal";
 
-type Card = { type: string; title: string; lines: string[]; accountId?: string; paymentId?: string; txHash?: string };
+type Card = { type: string; title: string; lines: string[]; accountId?: string; paymentId?: string; proposalId?: string; txHash?: string; routes?: Proposal["routes"] };
 type Turn = { role: "user" | "assistant"; content: string; cards?: Card[]; tools?: { tool: string; ok: boolean }[] };
 
 const PROMPTS = [
@@ -10,20 +11,21 @@ const PROMPTS = [
   "Can the agent pay 2 USDC to its vendor?",
   "Pay 1 USDC to the first vendor for API usage",
   "Why was my last payment refused?",
+  "Pay 7 USDC to the first vendor, how do I fund it?",
   "How healthy is my Base loan?",
 ];
 /** Card styling by type. Only a confirmed receipt is ever shown as PAID. */
 const TONE: Record<string, string> = {
   PAID: "border-room/50 bg-room/10", READY_TO_PAY: "border-room/40", OWNER_APPROVAL_REQUIRED: "border-action/60 bg-action/5",
-  PAYMENT_PENDING: "border-line", DENIED: "border-danger/40 bg-danger/5", NEEDS_FUNDS: "border-caution/50 bg-caution/10",
+  PAYMENT_PENDING: "border-line", FUNDING_PROPOSAL: "border-caution/50 bg-caution/5", DENIED: "border-danger/40 bg-danger/5", NEEDS_FUNDS: "border-caution/50 bg-caution/10",
   HIGH_RISK: "border-danger/50 bg-danger/10", DATA_STALE: "border-caution/50", ACCOUNT: "border-line", GRANT: "border-line", RISK: "border-line",
 };
 const LABEL: Record<string, string> = {
   PAID: "Paid", READY_TO_PAY: "Would pass", OWNER_APPROVAL_REQUIRED: "Needs your approval", PAYMENT_PENDING: "Pending", DENIED: "Refused",
-  NEEDS_FUNDS: "Needs funds", HIGH_RISK: "High risk", DATA_STALE: "Data stale", ACCOUNT: "Account", GRANT: "Grant", RISK: "Loan",
+  NEEDS_FUNDS: "Needs funds", FUNDING_PROPOSAL: "Shortfall: your decision", HIGH_RISK: "High risk", DATA_STALE: "Data stale", ACCOUNT: "Account", GRANT: "Grant", RISK: "Loan",
 };
 
-export function AgentChat({ onChange, explorer }: { onChange: () => void; explorer: (hash: string) => string }) {
+export function AgentChat({ onChange, explorer, sign }: { onChange: () => void; explorer: (hash: string) => string; sign: (xdr: string) => Promise<string> }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
@@ -68,7 +70,9 @@ export function AgentChat({ onChange, explorer }: { onChange: () => void; explor
               <div key={k} className={`enter mt-2 max-w-md rounded-2xl border p-4 text-sm ${TONE[c.type] ?? "border-line"}`}>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted">{LABEL[c.type] ?? c.type}</p>
                 <p className="mt-1 font-medium">{c.title}</p>
-                {c.lines.map((l, j) => <p key={j} className="text-muted">{l}</p>)}
+                {c.type === "FUNDING_PROPOSAL" && c.accountId && c.paymentId
+                  ? <FundingProposal accountId={c.accountId} paymentId={c.paymentId} sign={sign} onDone={onChange} explorer={explorer} />
+                  : c.lines.map((l, j) => <p key={j} className="text-muted">{l}</p>)}
                 {c.txHash && <a className="mt-1 inline-block text-xs text-action underline" href={explorer(c.txHash)} target="_blank" rel="noreferrer">Transaction</a>}
                 {c.type === "OWNER_APPROVAL_REQUIRED" && c.paymentId && (decided[c.paymentId] ? (
                   <p className="mt-2 text-sm font-semibold">

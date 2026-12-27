@@ -35,7 +35,7 @@ export const POST = (req: Request) => handle(async () => {
     const started = Date.now();
     const runId = await store.addRun(svc.env, user.stellar, body.runKey, model);
     try {
-      const { tools, context } = await agentTools({ svc, owner: user.stellar, base: user.base, runKey: body.runKey });
+      const { tools, context } = await agentTools({ svc, owner: user.stellar, base: user.base, solana: user.solana, runKey: body.runKey });
       const result = await runAgent({
         question: message, context, history, tools, apiKey, model,
         onCall: (e) => store.addToolEvent({ runId, tool: e.tool, argsDigest: digest(JSON.stringify(e.args)), ok: e.ok, summary: e.summary, ms: e.ms }).then(() => {}),

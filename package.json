@@ -29,7 +29,8 @@
     "test:credit-account": "tsx scripts/credit-account-testnet.ts",
     "test:credit-service": "tsx scripts/credit-service-testnet.ts",
     "test:credit-api": "tsx scripts/credit-api-testnet.ts",
-    "test:agent": "tsx scripts/agent-testnet.ts"
+    "test:agent": "tsx scripts/agent-testnet.ts",
+    "test:shortfall": "tsx scripts/shortfall-testnet.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
