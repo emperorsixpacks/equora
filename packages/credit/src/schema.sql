@@ -105,3 +105,33 @@ CREATE TABLE IF NOT EXISTS funding_proposals (
   updated_at  timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS funding_proposals_open ON funding_proposals (payment_id) WHERE status = 'open';
+
+-- The risk monitor's findings per owner: deterministic, no model involved. A finding is resolved when
+-- a later check that read its source successfully no longer reports it; a failed read never resolves.
+CREATE TABLE IF NOT EXISTS risk_findings (
+  env          text NOT NULL CHECK (env IN ('testnet', 'mainnet')),
+  owner        text NOT NULL,
+  key          text NOT NULL,
+  severity     text NOT NULL CHECK (severity IN ('danger', 'caution', 'info')),
+  code         text NOT NULL,
+  title        text NOT NULL,
+  detail       text NOT NULL,
+  source       jsonb NOT NULL,
+  action       jsonb,
+  first_seen   timestamptz NOT NULL DEFAULT now(),
+  last_seen    timestamptz NOT NULL DEFAULT now(),
+  resolved_at  timestamptz,
+  PRIMARY KEY (env, owner, key)
+);
+CREATE TABLE IF NOT EXISTS monitor_runs (
+  id         bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  env        text NOT NULL,
+  owner      text NOT NULL,
+  by         text NOT NULL CHECK (by IN ('worker', 'owner')),
+  sources    jsonb NOT NULL,
+  findings   int NOT NULL,
+  recovered  jsonb NOT NULL,
+  ms         int NOT NULL,
+  at         timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS monitor_runs_owner ON monitor_runs (env, owner, at DESC);

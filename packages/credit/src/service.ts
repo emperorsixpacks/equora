@@ -363,11 +363,18 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
     },
 
     /** Settles a submitted or unknown payment from the chain. */
-    async reconcile(accountId: string, p: PaymentRow) {
+    /**
+     * Settle a submitted or unknown payment from chain. The delegate's transaction is valid for 120 s,
+     * so once it is ten minutes old and still not found, well inside the RPC's day of history, it can
+     * never land and is failed. Older than that, not found proves nothing: it stays unknown.
+     */
+    async reconcile(accountId: string, p: PaymentRow, attempts = 40) {
       if (!p.txHash || !["submitted", "unknown"].includes(p.status)) return p;
       try {
-        const r = await credit.confirmed(p.txHash);
-        return r ? store.setPayment(p.id, { status: "confirmed", ledger: r.ledger }) : p;
+        const r = await credit.confirmed(p.txHash, attempts);
+        if (r) return store.setPayment(p.id, { status: "confirmed", ledger: r.ledger });
+        const age = Date.now() - new Date(p.updatedAt).getTime();
+        return age > 10 * 60_000 && age < 12 * 3_600_000 ? store.setPayment(p.id, { status: "failed", reason: "NOT_ON_CHAIN" }) : p;
       } catch { return store.setPayment(p.id, { status: "failed", reason: "TX_FAILED" }); }
     },
     async payment(owner: string, id: string, paymentId: string) {

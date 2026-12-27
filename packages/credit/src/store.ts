@@ -18,6 +18,15 @@ export interface PaymentRow {
   txHash: string | null; sequence: string | null; ledger: number | null; createdAt: string; updatedAt: string;
 }
 
+/**
+ * A risk finding as stored. `key` is "<kind>:<scope>:<code>[:<item>]". A successful read of a whole
+ * kind ("xoxno") or one scope ("credit:<account id>") clears that part's findings it no longer reports.
+ */
+export interface FindingRow {
+  key: string; severity: "danger" | "caution" | "info"; code: string; title: string; detail: string;
+  source: { kind: string; id: string; label: string }; action: { kind: string; label: string; target?: string; href?: string } | null;
+}
+
 const account = (r: any): AccountRow => ({ id: r.id, env: r.env, owner: r.owner, contract: r.contract, name: r.name, deployTx: r.deploy_tx, createdAt: r.created_at });
 const grant = (r: any): GrantRow => ({
   id: r.id, accountId: r.account_id, label: r.label, delegate: r.delegate, status: r.status, grantId: r.grant_id,
@@ -116,6 +125,50 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
     toolEvents: async (runId: string) => (await pool.query("SELECT tool, ok, summary, ms FROM tool_events WHERE run_id=$1 ORDER BY id", [runId])).rows,
 
     payment: (accountId: string, id: string) => one(payment, "SELECT * FROM payment_requests WHERE account_id=$1 AND id=$2", [accountId, id]),
+
+    // ----- Risk monitor -----
+    owners: async (env: CreditEnv) => (await pool.query("SELECT DISTINCT owner FROM credit_accounts WHERE env=$1", [env])).rows.map((r) => r.owner as string),
+    /** The chain shows the grant revoked though the app never confirmed it: stop the signer using it. */
+    markGrantRevoked: (id: string) => one(grant, "UPDATE account_grants SET status='revoked' WHERE id=$1 AND status='active' RETURNING *", [id]),
+    /**
+     * A claim with no hash means the signer stopped before signing (the hash is stored before any
+     * broadcast), so nothing was sent. Hand the request back to the owner; never retry it silently.
+     */
+    releaseSigning: (id: string, olderThanSecs: number) => one(payment,
+      `UPDATE payment_requests SET status='awaiting_owner', reason='SIGNER_INTERRUPTED', updated_at=now()
+       WHERE id=$1 AND status='signing' AND tx_hash IS NULL AND updated_at < now() - make_interval(secs => $2) RETURNING *`, [id, olderThanSecs]),
+    async saveFindings(env: CreditEnv, owner: string, findings: FindingRow[], checked: string[]) {
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        for (const f of findings) await c.query(
+          `INSERT INTO risk_findings (env, owner, key, severity, code, title, detail, source, action) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+           ON CONFLICT (env, owner, key) DO UPDATE SET severity=EXCLUDED.severity, code=EXCLUDED.code, title=EXCLUDED.title, detail=EXCLUDED.detail,
+             source=EXCLUDED.source, action=EXCLUDED.action, last_seen=now(),
+             first_seen=CASE WHEN risk_findings.resolved_at IS NULL THEN risk_findings.first_seen ELSE now() END, resolved_at=NULL`,
+          [env, owner, f.key, f.severity, f.code, f.title, f.detail, JSON.stringify(f.source), f.action ? JSON.stringify(f.action) : null]);
+        // Only sources read successfully this time can clear their old findings.
+        if (checked.length) await c.query(
+          `UPDATE risk_findings SET resolved_at=now() WHERE env=$1 AND owner=$2 AND resolved_at IS NULL
+           AND NOT (key = ANY($3)) AND (split_part(key, ':', 1) = ANY($4) OR split_part(key, ':', 1) || ':' || split_part(key, ':', 2) = ANY($4))`,
+          [env, owner, findings.map((f) => f.key), checked]);
+        await c.query("COMMIT");
+      } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
+    },
+    findings: async (env: CreditEnv, owner: string) => (await pool.query(
+      `SELECT * FROM risk_findings WHERE env=$1 AND owner=$2 AND (resolved_at IS NULL OR resolved_at > now() - interval '1 day')
+       ORDER BY resolved_at IS NOT NULL, CASE severity WHEN 'danger' THEN 0 WHEN 'caution' THEN 1 ELSE 2 END, first_seen`, [env, owner])).rows.map((r) => ({
+      key: r.key as string, severity: r.severity as FindingRow["severity"], code: r.code as string, title: r.title as string, detail: r.detail as string,
+      source: r.source, action: r.action, firstSeen: new Date(r.first_seen).toISOString(), lastSeen: new Date(r.last_seen).toISOString(),
+      resolvedAt: r.resolved_at ? new Date(r.resolved_at).toISOString() : null,
+    })),
+    addMonitorRun: (r: { env: CreditEnv; owner: string; by: "worker" | "owner"; sources: unknown; findings: number; recovered: unknown; ms: number }) =>
+      pool.query("INSERT INTO monitor_runs (env, owner, by, sources, findings, recovered, ms) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+        [r.env, r.owner, r.by, JSON.stringify(r.sources), r.findings, JSON.stringify(r.recovered), r.ms]),
+    lastMonitorRun: async (env: CreditEnv, owner: string, by: "worker" | "owner") => {
+      const r = (await pool.query("SELECT at, sources, findings, recovered FROM monitor_runs WHERE env=$1 AND owner=$2 AND by=$3 ORDER BY at DESC LIMIT 1", [env, owner, by])).rows[0];
+      return r ? { at: new Date(r.at).toISOString(), sources: r.sources, findings: r.findings as number, recovered: r.recovered } : null;
+    },
   };
 }
 export type CreditStore = ReturnType<typeof createCreditStore>;

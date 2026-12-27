@@ -37,8 +37,10 @@ export interface Transfer {
   mintSubmittedAt: Date | null;
   error: string | null;
   attempts: number;
+  /** Last change, as stored. Absent on transfers not read from the database. */
+  updatedAt?: Date;
 }
-export type Patch = Partial<Omit<Transfer, "id" | "env" | "direction" | "burnTx" | "baseAddress" | "stellarAddress" | "solanaAddress" | "solanaTokenAccount" | "attempts">>;
+export type Patch = Partial<Omit<Transfer, "id" | "env" | "direction" | "burnTx" | "baseAddress" | "stellarAddress" | "solanaAddress" | "solanaTokenAccount" | "attempts" | "updatedAt">>;
 
 export type TxStatus = "pending" | "success" | "failed";
 export interface Attested { message: Hex; attestation: Hex }

@@ -176,8 +176,8 @@ export function createCredit(net: CreditNetwork) {
     nextSequence: BigInt(v.next_sequence), ledgerTime: BigInt(v.ledger_time),
   });
 
-  async function confirmed(hash: string) {
-    const r = await server.pollTransaction(hash, { attempts: 40 });
+  async function confirmed(hash: string, attempts = 40) {
+    const r = await server.pollTransaction(hash, { attempts });
     if (r.status === "SUCCESS") return r;
     if (r.status === "NOT_FOUND") return null;
     throw new CreditError("TX_FAILED", `Transaction ${hash} ${r.status.toLowerCase()}.`);

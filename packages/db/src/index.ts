@@ -12,7 +12,7 @@ const row = (r: any): Transfer => ({
   id: r.id, env: r.env, direction: r.direction, burnTx: r.burn_tx, baseAddress: r.base_address,
   stellarAddress: r.stellar_address, solanaAddress: r.solana_address ?? null, solanaTokenAccount: r.solana_token_account ?? null, state: r.state, nonce: r.nonce, amount: r.amount, fee: r.fee,
   message: r.message, attestation: r.attestation, mintTx: r.mint_tx, mintSubmittedAt: r.mint_submitted_at,
-  error: r.error, attempts: r.attempts,
+  error: r.error, attempts: r.attempts, updatedAt: r.updated_at,
 });
 
 export interface Claim { transfer: Transfer; token: string }
