@@ -4,7 +4,7 @@
  * contract first, recorded before signing, and signed only by the grant's own sealed key.
  */
 import { Keypair, scValToNative } from "@stellar/stellar-sdk";
-import { CreditError, digest, fromRaw, sealSecret, testnetFriendbot, toRaw, validAccount, validContract, type Credit, type GrantTerms } from "./index";
+import { ACT, actionBits, actionList, CreditError, type GrantAction, digest, fromRaw, sealSecret, testnetFriendbot, toRaw, validAccount, validContract, type Credit, type GrantTerms } from "./index";
 import { SHORTFALL_CODES, rank, shortfall, type FundingRoute } from "./funding";
 import { createIntentService } from "./intents";
 import type { CreditEnv, CreditStore, PaymentRow, ProposalRow } from "./store";
@@ -70,6 +70,8 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
         periodDays: Number(g.periodSecs / DAY), windowEndsAt: Number(g.windowEndsAt), validUntil: Number(g.terms.validUntil),
         expired: g.ledgerTime >= g.terms.validUntil,
         recipients: g.terms.recipients.map((a) => ({ address: a, label: names.get(a) ?? null })),
+        /** What the delegate may do; `flags: false` on accounts made before action flags (all allowed). */
+        actions: actionList(g.terms.actions), flags: g.terms.actions !== null,
       },
     };
   };
@@ -83,6 +85,8 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
     flags: o.flags,
     store,
     chain: credit,
+    /** The signer key, for the treasury agent's delegate calls only. Never returned by any API. */
+    signerKey: o.key,
     intents: createIntentService(o),
 
     async list(owner: string) {
@@ -95,7 +99,7 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
 
     async detail(owner: string, id: string) {
       const a = await ownAccount(owner, id);
-      const [v, grants, recipients, payments] = await Promise.all([credit.account(a.contract), store.grants(a.id), store.recipients(env, owner), store.payments(a.id)]);
+      const [v, grants, recipients, payments, actionFlags] = await Promise.all([credit.account(a.contract), store.grants(a.id), store.recipients(env, owner), store.payments(a.id), credit.wasmMatches(a.contract)]);
       const names = new Map(recipients.map((r) => [r.address, r.label]));
       return {
         id: a.id, name: a.name, contract: a.contract, deployTx: a.deployTx, env,
@@ -107,6 +111,8 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
           // Liquidity intents: reserved cash belongs to open intents; free cash is everything else.
           intents: v.intents, reserved: fromRaw(v.reserved), free: fromRaw(v.balance - v.reserved > 0n ? v.balance - v.reserved : 0n),
           windowCommitted: fromRaw(v.windowCommitted), activeIntents: v.activeIntents,
+          /** False on accounts made before per-action grants: their grants may do everything. */
+          actionFlags,
         },
         grants: await Promise.all(grants.map((g) => grantView(a.contract, g, names))),
         recipients,
@@ -168,7 +174,7 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
     // ----- Grants -----
     async draftGrant(owner: string, id: string, input: {
       label?: unknown; maxPerPayment?: unknown; periodCap?: unknown; lifetimeCap?: unknown; periodDays?: unknown; validDays?: unknown;
-      recipients?: unknown;
+      recipients?: unknown; actions?: unknown;
     }) {
       writable();
       const a = await ownAccount(owner, id);
@@ -182,11 +188,17 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
         return { address: address as string, label: r?.label ? label(r.label, "A vendor name") : null };
       });
       if (new Set(recipients.map((r) => r.address)).size !== recipients.length) throw new CreditError("INVALID_RECIPIENT", "A vendor is listed twice.");
-      const v = await credit.account(a.contract);
+      const [v, flags] = await Promise.all([credit.account(a.contract), credit.wasmMatches(a.contract)]);
+      // Each delegate power is granted explicitly. Without a list: direct payments and settling intents.
+      const picked = input.actions === undefined ? ["pay", "settle"] : input.actions;
+      if (!Array.isArray(picked) || !picked.length || picked.some((x) => !(x in ACT))) throw new CreditError("INVALID_POLICY", `Choose what the agent may do: ${Object.keys(ACT).join(", ")}.`);
+      if (!flags && input.actions !== undefined) throw new CreditError("ACCOUNT_TOO_OLD", "This account was made before per-action grants. Create a new account to choose actions.");
       const terms: GrantTerms = {
         maxPerPayment: amount(input.maxPerPayment), periodCap: amount(input.periodCap), lifetimeCap: optionalAmount(input.lifetimeCap),
         validUntil: v.ledgerTime + days(input.validDays ?? 30, 1, 366, "The grant length"), recipients: recipients.map((r) => r.address),
+        actions: flags ? actionBits(picked as GrantAction[]) : null,
       };
+      if (terms.actions !== null && (terms.actions & (ACT.open | ACT.reserve)) && !(terms.actions & ACT.settle)) throw new CreditError("INVALID_POLICY", "An agent that opens or reserves for intents must also be allowed to settle them.");
       if (terms.periodCap < terms.maxPerPayment) throw new CreditError("INVALID_POLICY", "The period cap must be at least the per-payment cap.");
       if (terms.lifetimeCap !== null && terms.lifetimeCap < terms.maxPerPayment) throw new CreditError("INVALID_POLICY", "The lifetime cap must be at least the per-payment cap.");
 

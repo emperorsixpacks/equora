@@ -38,6 +38,18 @@ pub const MAX_PERIOD_SECS: u64 = 31 * 24 * 60 * 60;
 /// A grant may not be valid for more than a year from when it is created or edited.
 pub const MAX_GRANT_SECS: u64 = 366 * 24 * 60 * 60;
 
+/// What a grant's delegate may do, as bits of `GrantTerms::actions`. The owner grants each one
+/// explicitly; nothing is implied by another. The owner itself needs none of them.
+/// `delegate_pay`: a direct payment to an approved recipient.
+pub const ACT_PAY: u32 = 1;
+/// `open_intent` under this grant, signed by the delegate.
+pub const ACT_OPEN: u32 = 2;
+/// `reserve_cash` above the floor for an intent under this grant.
+pub const ACT_RESERVE: u32 = 4;
+/// `settle_intent` for an intent under this grant. An intent may only name a grant that has it.
+pub const ACT_SETTLE: u32 = 8;
+pub const ACT_ALL: u32 = ACT_PAY | ACT_OPEN | ACT_RESERVE | ACT_SETTLE;
+
 const DAY_IN_LEDGERS: u32 = 17_280;
 const TTL_THRESHOLD: u32 = 30 * DAY_IN_LEDGERS;
 const TTL_EXTEND_TO: u32 = 120 * DAY_IN_LEDGERS;
@@ -77,6 +89,8 @@ pub enum Error {
     NotReleasable = 29,
     Unauthorized = 30,
     ExpiryTooLate = 31,
+    /// The grant does not allow this action (see `ACT_*`).
+    ActionNotAllowed = 32,
 }
 
 /// Account-wide controls. Changing any of them raises `revision`, which invalidates every delegated
@@ -113,6 +127,8 @@ pub struct GrantTerms {
     /// The grant is valid strictly before this ledger timestamp.
     pub valid_until: u64,
     pub recipients: Vec<Address>,
+    /// `ACT_*` bits: what the delegate may do. At least one, none unknown.
+    pub actions: u32,
 }
 
 #[contracttype]
@@ -597,6 +613,9 @@ impl CreditAccount {
             if actor != grant.delegate {
                 panic_with_error!(&env, Error::Unauthorized);
             }
+            if grant.terms.actions & ACT_RESERVE == 0 {
+                panic_with_error!(&env, Error::ActionNotAllowed);
+            }
             if Self::get_policy(env.clone()).paused {
                 panic_with_error!(&env, Error::AccountPaused);
             }
@@ -789,6 +808,9 @@ fn check_payment(env: &Env, grant_id: u32, grant_revision: u32, account_revision
     if grant.revision != grant_revision || policy.revision != account_revision {
         return Err(Error::StalePolicy);
     }
+    if grant.terms.actions & ACT_PAY == 0 {
+        return Err(Error::ActionNotAllowed);
+    }
     let counter = get_counter(env, grant_id);
     if sequence != counter.next_sequence {
         return Err(Error::StaleSequence);
@@ -857,7 +879,9 @@ fn check_terms(env: &Env, t: &GrantTerms) {
         && t.valid_until > now
         && t.valid_until - now <= MAX_GRANT_SECS
         && !t.recipients.is_empty()
-        && t.recipients.len() <= MAX_RECIPIENTS;
+        && t.recipients.len() <= MAX_RECIPIENTS
+        && t.actions != 0
+        && t.actions & !ACT_ALL == 0;
     // Recipients must be distinct and never the account itself.
     for (i, r) in t.recipients.iter().enumerate() {
         if r == this || t.recipients.iter().skip(i + 1).any(|other| other == r) {
@@ -958,6 +982,10 @@ fn commit(env: &Env, actor: &Address, owner: &Address, policy: &AccountPolicy, g
     if grant.revision != grant_revision {
         return Err(Error::StalePolicy);
     }
+    // A delegate opens only with OPEN; any delegated intent must be settleable by its grant.
+    if (actor != owner && grant.terms.actions & ACT_OPEN == 0) || grant.terms.actions & ACT_SETTLE == 0 {
+        return Err(Error::ActionNotAllowed);
+    }
     if now < grant.valid_from {
         return Err(Error::GrantNotYetValid);
     }
@@ -1037,6 +1065,10 @@ fn check_settle(env: &Env, intent_id: u64, actor: Option<&Address>) -> Result<In
         }
         if now >= g.terms.valid_until {
             return Err(Error::GrantExpired);
+        }
+        // Unreachable while the revision matches (open requires SETTLE); kept as a hard check.
+        if g.terms.actions & ACT_SETTLE == 0 {
+            return Err(Error::ActionNotAllowed);
         }
     }
     if intent.reserved < intent.target {

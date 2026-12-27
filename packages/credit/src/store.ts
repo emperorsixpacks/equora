@@ -70,6 +70,38 @@ const plan = (r: any): PlanRow => ({
   expiresAt: new Date(r.expires_at).toISOString(), approvedAt: r.approved_at ? new Date(r.approved_at).toISOString() : null, createdAt: r.created_at,
 });
 
+
+export interface AgentPolicyRow { id: string; accountId: string; revision: number; policy: any; message: string; status: "draft" | "active" | "superseded"; createdAt: string; approvedAt: string | null }
+export interface ObligationRow {
+  id: string; accountId: string; grantRow: string; label: string; recipient: string; amount: string; firstDueAt: string;
+  intervalDays: number | null; maxOccurrences: number; leadMinutes: number; graceMinutes: number; message: string;
+  status: "draft" | "active" | "paused" | "ended"; createdAt: string; approvedAt: string | null;
+}
+export interface OccurrenceRow {
+  id: string; obligationId: string; seq: number; dueAt: string; key: string; intentRow: string | null;
+  status: "scheduled" | "open" | "settled" | "closed" | "blocked" | "skipped"; reason: string | null; updatedAt: string;
+}
+export interface AgentStateRow { accountId: string; enabled: boolean; nextRunAt: string | null; wakeReason: string | null; lastRunAt: string | null; lastOutcome: string | null; leaseHolder: string | null; leaseExpiresAt: string | null }
+export interface TreasuryRunRow { id: string; accountId: string; trigger: string; outcome: string | null; snapshot: any; steps: any[]; startedAt: string; finishedAt: string | null; ms: number | null }
+export interface ApprovalRow { id: string; accountId: string; intentRow: string; planId: string; status: "open" | "approved" | "rejected" | "superseded" | "closed"; summary: any; createdAt: string; resolvedAt: string | null }
+
+const iso = (v: any) => (v ? new Date(v).toISOString() : null);
+const agentPolicy = (r: any): AgentPolicyRow => ({ id: r.id, accountId: r.account_id, revision: r.revision, policy: r.policy, message: r.message, status: r.status, createdAt: iso(r.created_at)!, approvedAt: iso(r.approved_at) });
+const obligation = (r: any): ObligationRow => ({
+  id: r.id, accountId: r.account_id, grantRow: r.grant_row, label: r.label, recipient: r.recipient, amount: String(r.amount), firstDueAt: iso(r.first_due_at)!,
+  intervalDays: r.interval_days, maxOccurrences: r.max_occurrences, leadMinutes: r.lead_minutes, graceMinutes: r.grace_minutes, message: r.message,
+  status: r.status, createdAt: iso(r.created_at)!, approvedAt: iso(r.approved_at),
+});
+const occurrence = (r: any): OccurrenceRow => ({
+  id: r.id, obligationId: r.obligation_id, seq: r.seq, dueAt: iso(r.due_at)!, key: r.occurrence_key, intentRow: r.intent_row, status: r.status, reason: r.reason, updatedAt: iso(r.updated_at)!,
+});
+const agentState = (r: any): AgentStateRow => ({
+  accountId: r.account_id, enabled: r.enabled, nextRunAt: iso(r.next_run_at), wakeReason: r.wake_reason, lastRunAt: iso(r.last_run_at), lastOutcome: r.last_outcome,
+  leaseHolder: r.lease_holder, leaseExpiresAt: iso(r.lease_expires_at),
+});
+const treasuryRun = (r: any): TreasuryRunRow => ({ id: r.id, accountId: r.account_id, trigger: r.trigger, outcome: r.outcome, snapshot: r.snapshot, steps: r.steps, startedAt: iso(r.started_at)!, finishedAt: iso(r.finished_at), ms: r.ms });
+const approval = (r: any): ApprovalRow => ({ id: r.id, accountId: r.account_id, intentRow: r.intent_row, planId: r.plan_id, status: r.status, summary: r.summary, createdAt: iso(r.created_at)!, resolvedAt: iso(r.resolved_at) });
+
 export function createCreditStore(connectionString: string, schemaPath = fileURLToPath(new URL("./schema.sql", import.meta.url))) {
   const pool = new pg.Pool({ connectionString, max: 5 });
   const one = async <T>(map: (r: any) => T, sql: string, values: unknown[]) => {
@@ -246,6 +278,122 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
       key: r.key as string, severity: r.severity as FindingRow["severity"], code: r.code as string, title: r.title as string, detail: r.detail as string,
       source: r.source, action: r.action, firstSeen: new Date(r.first_seen).toISOString(), lastSeen: new Date(r.last_seen).toISOString(),
       resolvedAt: r.resolved_at ? new Date(r.resolved_at).toISOString() : null,
+    })),
+    // ----- Treasury agent -----
+    /** The account row by id alone: for the scheduler, which has no session. */
+    accountById: (id: string) => one(account, "SELECT * FROM credit_accounts WHERE id=$1", [id]),
+    activePolicy: (accountId: string) => one(agentPolicy, "SELECT * FROM agent_policies WHERE account_id=$1 AND status='active'", [accountId]),
+    policyRow: (accountId: string, id: string) => one(agentPolicy, "SELECT * FROM agent_policies WHERE account_id=$1 AND id=$2", [accountId, id]),
+    addPolicyDraft: (accountId: string, policy: unknown, message: (revision: number) => string) => (async () => {
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("SELECT id FROM credit_accounts WHERE id=$1 FOR UPDATE", [accountId]);
+        const rev = Number((await c.query("SELECT COALESCE(max(revision), 0) + 1 AS r FROM agent_policies WHERE account_id=$1", [accountId])).rows[0].r);
+        const r = (await c.query("INSERT INTO agent_policies (account_id, revision, policy, message, status) VALUES ($1,$2,$3,$4,'draft') RETURNING *",
+          [accountId, rev, JSON.stringify(policy), message(rev)])).rows[0];
+        await c.query("COMMIT");
+        return agentPolicy(r);
+      } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
+    })(),
+    /** Activates a signed draft and supersedes the previous active revision, atomically. */
+    async activatePolicy(accountId: string, id: string, signature: string) {
+      const c = await pool.connect();
+      try {
+        await c.query("BEGIN");
+        await c.query("UPDATE agent_policies SET status='superseded' WHERE account_id=$1 AND status='active'", [accountId]);
+        const r = (await c.query("UPDATE agent_policies SET status='active', signature=$3, approved_at=now() WHERE account_id=$1 AND id=$2 AND status='draft' RETURNING *", [accountId, id, signature])).rows[0];
+        if (!r) { await c.query("ROLLBACK"); return null; }
+        await c.query("COMMIT");
+        return agentPolicy(r);
+      } catch (e) { await c.query("ROLLBACK"); throw e; } finally { c.release(); }
+    },
+
+    addObligation: (o: { accountId: string; grantRow: string; label: string; recipient: string; amount: bigint; firstDueAt: Date; intervalDays: number | null; maxOccurrences: number; leadMinutes: number; graceMinutes: number; message: string }) => one(obligation,
+      `INSERT INTO obligations (account_id, grant_row, label, recipient, amount, first_due_at, interval_days, max_occurrences, lead_minutes, grace_minutes, message, status)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,'draft') RETURNING *`,
+      [o.accountId, o.grantRow, o.label, o.recipient, o.amount.toString(), o.firstDueAt, o.intervalDays, o.maxOccurrences, o.leadMinutes, o.graceMinutes, o.message]),
+    obligation: (accountId: string, id: string) => one(obligation, "SELECT * FROM obligations WHERE account_id=$1 AND id=$2", [accountId, id]),
+    obligations: (accountId: string) => many(obligation, "SELECT * FROM obligations WHERE account_id=$1 AND status <> 'draft' ORDER BY first_due_at", [accountId]),
+    activateObligation: (accountId: string, id: string, signature: string) => one(obligation,
+      "UPDATE obligations SET status='active', signature=$3, approved_at=now() WHERE account_id=$1 AND id=$2 AND status='draft' RETURNING *", [accountId, id, signature]),
+    setObligation: (id: string, status: ObligationRow["status"]) => one(obligation, "UPDATE obligations SET status=$2 WHERE id=$1 RETURNING *", [id, status]),
+    /** Idempotent: an occurrence key is inserted once, ever. */
+    addOccurrence: (o: { obligationId: string; seq: number; dueAt: Date; key: string }) => pool.query(
+      "INSERT INTO obligation_occurrences (obligation_id, seq, due_at, occurrence_key, status) VALUES ($1,$2,$3,$4,'scheduled') ON CONFLICT DO NOTHING",
+      [o.obligationId, o.seq, o.dueAt, o.key]),
+    occurrences: (obligationId: string) => many(occurrence, "SELECT * FROM obligation_occurrences WHERE obligation_id=$1 ORDER BY seq", [obligationId]),
+    /** Occurrences still in play for an account, earliest due first. */
+    liveOccurrences: (accountId: string) => many(occurrence,
+      `SELECT o.* FROM obligation_occurrences o JOIN obligations b ON b.id = o.obligation_id
+       WHERE b.account_id=$1 AND o.status IN ('scheduled', 'open', 'blocked') ORDER BY o.due_at, o.seq`, [accountId]),
+    setOccurrence: (id: string, patch: { status?: OccurrenceRow["status"]; reason?: string | null; intentRow?: string }) => one(occurrence,
+      `UPDATE obligation_occurrences SET status=COALESCE($2, status), reason=CASE WHEN $3::text = '' THEN NULL ELSE COALESCE($3, reason) END,
+       intent_row=COALESCE(intent_row, $4), updated_at=now() WHERE id=$1 RETURNING *`,
+      [id, patch.status ?? null, patch.reason === null ? "" : patch.reason ?? null, patch.intentRow ?? null]),
+
+    agentState: async (accountId: string) =>
+      (await one(agentState, "SELECT * FROM agent_state WHERE account_id=$1", [accountId])) ??
+      { accountId, enabled: false, nextRunAt: null, wakeReason: null, lastRunAt: null, lastOutcome: null, leaseHolder: null, leaseExpiresAt: null },
+    setAgentEnabled: (accountId: string, enabled: boolean) => one(agentState,
+      `INSERT INTO agent_state (account_id, enabled, next_run_at, wake_reason) VALUES ($1, $2, CASE WHEN $2 THEN now() END, CASE WHEN $2 THEN 'started' END)
+       ON CONFLICT (account_id) DO UPDATE SET enabled=$2, next_run_at=CASE WHEN $2 THEN now() ELSE NULL END, wake_reason=CASE WHEN $2 THEN 'started' ELSE NULL END RETURNING *`,
+      [accountId, enabled]),
+    /** Brings the next run forward (a confirmed deposit, run-now). Does nothing while the agent is off. */
+    wakeAgent: (accountId: string, reason: string) => pool.query(
+      "UPDATE agent_state SET next_run_at=now(), wake_reason=$2 WHERE account_id=$1 AND enabled", [accountId, reason]),
+    /** Accounts due a run, oldest first. */
+    dueAgents: async (env: CreditEnv, limit: number) => (await pool.query(
+      `SELECT s.account_id FROM agent_state s JOIN credit_accounts a ON a.id = s.account_id
+       WHERE a.env=$1 AND s.enabled AND s.next_run_at <= now() AND (s.lease_expires_at IS NULL OR s.lease_expires_at < now())
+       ORDER BY s.next_run_at LIMIT $2`, [env, limit])).rows.map((r) => r.account_id as string),
+    /** One holder per account at a time. Returns the new fence, or null if another holder has it. */
+    claimLease: async (accountId: string, holder: string, ttlSecs: number) => {
+      const r = (await pool.query(
+        `UPDATE agent_state SET lease_holder=$2, lease_fence=lease_fence + 1, lease_expires_at=now() + make_interval(secs => $3)
+         WHERE account_id=$1 AND (lease_expires_at IS NULL OR lease_expires_at < now() OR lease_holder=$2) RETURNING lease_fence`,
+        [accountId, holder, ttlSecs])).rows[0];
+      return r ? BigInt(r.lease_fence) : null;
+    },
+    /** True while this fence still holds the lease; a run checks this before every chain action. */
+    holdsLease: async (accountId: string, fence: bigint) => (await pool.query(
+      "SELECT 1 FROM agent_state WHERE account_id=$1 AND lease_fence=$2 AND lease_expires_at > now()", [accountId, fence.toString()])).rowCount === 1,
+    /** Ends a run. A wake that arrived after `startedAt` (say, a confirmed deposit) keeps its early slot. */
+    finishLease: (accountId: string, fence: bigint, outcome: string, nextInSecs: number, startedAt: Date) => pool.query(
+      `UPDATE agent_state SET lease_holder=NULL, lease_expires_at=NULL, last_run_at=now(), last_outcome=$3,
+       wake_reason=CASE WHEN next_run_at > $5 THEN wake_reason END,
+       next_run_at=CASE WHEN NOT enabled THEN NULL WHEN next_run_at > $5 THEN next_run_at ELSE now() + make_interval(secs => $4) END
+       WHERE account_id=$1 AND lease_fence=$2`, [accountId, fence.toString(), outcome, nextInSecs, startedAt]),
+
+    addTreasuryRun: (accountId: string, trigger: string, fence: bigint) => one(treasuryRun,
+      "INSERT INTO treasury_runs (account_id, trigger, fence) VALUES ($1,$2,$3) RETURNING *", [accountId, trigger, fence.toString()]),
+    finishTreasuryRun: (id: string, r: { outcome: string; snapshot: unknown; steps: unknown[]; ms: number }) => pool.query(
+      "UPDATE treasury_runs SET outcome=$2, snapshot=$3, steps=$4, ms=$5, finished_at=now() WHERE id=$1",
+      [id, r.outcome, JSON.stringify(r.snapshot), JSON.stringify(r.steps), r.ms]),
+    treasuryRuns: (accountId: string, limit = 20) => many(treasuryRun, "SELECT * FROM treasury_runs WHERE account_id=$1 ORDER BY started_at DESC LIMIT $2", [accountId, limit]),
+
+    /** One approval per plan revision; a newer revision supersedes the open ones for that intent. */
+    async addApproval(a: { accountId: string; intentRow: string; planId: string; summary: unknown }) {
+      await pool.query("UPDATE agent_approvals SET status='superseded', resolved_at=now() WHERE intent_row=$1 AND status='open' AND plan_id <> $2", [a.intentRow, a.planId]);
+      return (await one(approval, `INSERT INTO agent_approvals (account_id, intent_row, plan_id, status, summary) VALUES ($1,$2,$3,'open',$4)
+        ON CONFLICT (plan_id) DO NOTHING RETURNING *`, [a.accountId, a.intentRow, a.planId, JSON.stringify(a.summary)]))
+        ?? (await one(approval, "SELECT * FROM agent_approvals WHERE plan_id=$1", [a.planId]))!;
+    },
+    approvals: (accountId: string, status?: ApprovalRow["status"]) => many(approval,
+      "SELECT * FROM agent_approvals WHERE account_id=$1 AND ($2::text IS NULL OR status=$2) ORDER BY created_at DESC LIMIT 20", [accountId, status ?? null]),
+    approval: (accountId: string, id: string) => one(approval, "SELECT * FROM agent_approvals WHERE account_id=$1 AND id=$2", [accountId, id]),
+    setApproval: (id: string, status: ApprovalRow["status"]) => one(approval,
+      "UPDATE agent_approvals SET status=$2, resolved_at=CASE WHEN $2 = 'open' THEN NULL ELSE now() END WHERE id=$1 RETURNING *", [id, status]),
+    markApprovalForPlan: (planId: string, status: "approved" | "rejected") => pool.query(
+      "UPDATE agent_approvals SET status=$2, resolved_at=now() WHERE plan_id=$1 AND status='open'", [planId, status]),
+    closeApprovals: (intentRow: string, status: "closed" | "approved") => pool.query(
+      "UPDATE agent_approvals SET status=$2, resolved_at=now() WHERE intent_row=$1 AND status='open'", [intentRow, status]),
+
+    addReport: (accountId: string, day: string, report: unknown) => pool.query(
+      "INSERT INTO treasury_reports (account_id, day, report) VALUES ($1,$2,$3) ON CONFLICT (account_id, day) DO UPDATE SET report=EXCLUDED.report, created_at=now()", [accountId, day, JSON.stringify(report)]),
+    reports: async (accountId: string, limit = 7) => (await pool.query(
+      "SELECT day, report, created_at FROM treasury_reports WHERE account_id=$1 ORDER BY day DESC LIMIT $2", [accountId, limit])).rows.map((r) => ({
+      day: new Date(r.day).toISOString().slice(0, 10), report: r.report, createdAt: iso(r.created_at),
     })),
     addMonitorRun: (r: { env: CreditEnv; owner: string; by: "worker" | "owner"; sources: unknown; findings: number; recovered: unknown; ms: number }) =>
       pool.query("INSERT INTO monitor_runs (env, owner, by, sources, findings, recovered, ms) VALUES ($1,$2,$3,$4,$5,$6,$7)",

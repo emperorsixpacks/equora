@@ -99,7 +99,13 @@ including that owner's Base Morpho loan and CCTP transfers. It may:
   "unknown" and you are told to check the explorer and not pay again;
 - mark a grant revoked when the contract shows it revoked.
 
-It never borrows, repays, sells collateral, signs for you or retries a payment. When XOXNO's price is
+It never borrows, repays, sells collateral, signs for you or retries a payment.
+
+The treasury agent, when you start it, may also open an intent for a bill you signed, reserve free
+cash for it and settle it once it is fully funded, each with that grant's key and only if the grant's
+action flags allow it. It never borrows, sells, repays or withdraws. To stop it without Equora,
+revoke its grant (`revoke_grant` above): any intent it opened then becomes releasable, and
+`release_intent` or `cancel_intent` returns the reserved cash. When XOXNO's price is
 stale, new borrowing and new collateral are refused, but repaying and withdrawing are not. If a source cannot
 be read, its findings say so ("Could not read …"), nothing about it is treated as safe or zero, and
 its earlier findings are kept until it reads again.

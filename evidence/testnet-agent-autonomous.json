@@ -1,0 +1,235 @@
+{
+  "observedAt": "2026-12-27T21:46:35.740Z",
+  "network": "stellar-testnet",
+  "app": "local dev server; the clock is POST /api/agent/tick, as the monitor worker sends it",
+  "contract": "CCNICVW7G5PHXCCJWZUDYS3AWNPWZOLX375IRZO2EEPU5XK2WQF2PRHZ",
+  "note": "Owner steps (account, grant, policy and bill signatures, the one deposit, the revoke) were signed by the throwaway owner key in place of a wallet. Opening, reserving and settling were done by the agent on schedule with the grant's sealed key, with no chat.",
+  "report": {
+    "day": "2026-12-27",
+    "note": "Figures under 'actual' are read from Stellar now. Shortfall and top-up are plans, not cash. Loans, if any, are shown in the monitor separately.",
+    "actual": {
+      "free": "0",
+      "floor": "1",
+      "balance": "1",
+      "reserved": "0"
+    },
+    "policy": {
+      "v": 1,
+      "routes": [
+        "wallet",
+        "xoxno"
+      ],
+      "autoOpen": true,
+      "autoSettle": true,
+      "cashTarget": "0",
+      "maxNewDebt": "3",
+      "maxPayment": "5",
+      "autoReserve": true,
+      "intervalSecs": 60
+    },
+    "actions": [
+      {
+        "at": "2026-12-27T21:46:17.507Z",
+        "tx": "de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719",
+        "action": "settle",
+        "detail": "Paid exactly 5 USDC to Hosting invoice with the grant's key; no owner signature."
+      },
+      {
+        "at": "2026-12-27T21:45:07.888Z",
+        "tx": "51c78fbcd3ae56b9a099f4da6b21897e770c3746a44d7ef33a4a3b898e72c0bb",
+        "action": "reserve",
+        "detail": "Reserved 2 USDC of free treasury cash; 3 USDC still missing."
+      },
+      {
+        "at": "2026-12-27T21:44:42.984Z",
+        "tx": "d4f1e4c274ca46764d7bda6665db868460668a93c96c86a24ba05e6b8a22d691",
+        "action": "open",
+        "detail": "Opened 5 USDC to Hosting invoice; the full amount is committed against the grant."
+      }
+    ],
+    "network": "testnet",
+    "settled": [
+      {
+        "tx": "de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719",
+        "amount": "5",
+        "purpose": "Hosting invoice"
+      }
+    ],
+    "generatedAt": "2026-12-27T21:46:30.595Z",
+    "obligations": {
+      "upcoming": 1,
+      "shortfall": "1",
+      "remainingDue": "1",
+      "cashTargetTopUp": "0"
+    },
+    "openApprovals": 0
+  },
+  "steps": [
+    {
+      "step": "check",
+      "check": "the clock endpoint refuses a wrong secret"
+    },
+    {
+      "step": "check",
+      "check": "owner signed in with both wallets"
+    },
+    {
+      "step": "check",
+      "check": "grant on chain may open, reserve and settle, and not pay"
+    },
+    {
+      "step": "treasury ready",
+      "contract": "CCNICVW7G5PHXCCJWZUDYS3AWNPWZOLX375IRZO2EEPU5XK2WQF2PRHZ",
+      "cash": "3",
+      "floor": "1",
+      "grantTx": "0c5898b742fea14240b14069e111735b57c971957ac5bd1c7b8aba2c040c3bf1"
+    },
+    {
+      "step": "check",
+      "check": "a signature over different text is refused"
+    },
+    {
+      "step": "owner signed policy and bill",
+      "policyRevision": 1,
+      "bill": "5 USDC once",
+      "dueAt": "2026-12-27T22:14:34.674Z"
+    },
+    {
+      "step": "agent started; from here only the clock calls in until the owner funds"
+    },
+    {
+      "step": "clock: intent opened and 2 USDC reserved; approval raised for 3",
+      "ticks": [
+        "ACTED"
+      ],
+      "lastOutcome": "ACTED"
+    },
+    {
+      "step": "check",
+      "check": "agent opened 5 USDC, reserved 2 of free cash, 3 missing"
+    },
+    {
+      "step": "check",
+      "check": "one approval for exactly 3 USDC with 2 option(s)"
+    },
+    {
+      "step": "agent acted on chain",
+      "openTx": "d4f1e4c274ca46764d7bda6665db868460668a93c96c86a24ba05e6b8a22d691",
+      "reserveTx": "51c78fbcd3ae56b9a099f4da6b21897e770c3746a44d7ef33a4a3b898e72c0bb",
+      "approval": "3196db8a-6b83-4007-8056-4c480e73c11f",
+      "recommended": "own-funds",
+      "options": [
+        {
+          "id": "own-funds",
+          "legs": [
+            "deposit 3"
+          ],
+          "newDebt": "0",
+          "executable": true,
+          "leavesMissing": "0"
+        },
+        {
+          "id": "borrow:xoxno",
+          "legs": [
+            "borrow 3",
+            "deposit 3"
+          ],
+          "newDebt": "3",
+          "executable": true,
+          "leavesMissing": "0"
+        }
+      ]
+    },
+    {
+      "step": "check",
+      "check": "four parallel triggers: still one intent"
+    },
+    {
+      "step": "check",
+      "check": "still one open approval"
+    },
+    {
+      "step": "check",
+      "check": "owner signed in with both wallets"
+    },
+    {
+      "step": "check",
+      "check": "after the restart: same intent, same open approval"
+    },
+    {
+      "step": "check",
+      "check": "ticks after the restart open nothing new"
+    },
+    {
+      "step": "web app restarted; state intact"
+    },
+    {
+      "step": "check",
+      "check": "a no-debt option covers the gap (own-funds)"
+    },
+    {
+      "step": "check",
+      "check": "deposit is exactly the missing 3"
+    },
+    {
+      "step": "check",
+      "check": "intent FUNDED"
+    },
+    {
+      "step": "owner approved and deposited 3 USDC",
+      "option": "own-funds",
+      "tx": "f5e4962c1b3f4fa064172e8bcf72baf84bff058c57c241ac66ee83cb92906685"
+    },
+    {
+      "step": "clock: agent settled the funded intent",
+      "ticks": [
+        "ACTED"
+      ],
+      "lastOutcome": "ACTED"
+    },
+    {
+      "step": "check",
+      "check": "settled once"
+    },
+    {
+      "step": "check",
+      "check": "vendor received exactly 5 USDC (0.0000000 → 5.0000000)"
+    },
+    {
+      "step": "check",
+      "check": "the approval closed itself"
+    },
+    {
+      "step": "settled by the grant's key, with no owner signature",
+      "settleTx": "de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719"
+    },
+    {
+      "step": "check",
+      "check": "more triggers after settlement: no second intent, no second payout"
+    },
+    {
+      "step": "owner revoked the grant on chain, with a second bill pending",
+      "revokeTx": "c989a1463ca53eb34f7127db7d51192396f12ee43a8d65c70d1e43f3dec42142"
+    },
+    {
+      "step": "clock: second bill blocked",
+      "ticks": [
+        "BLOCKED"
+      ],
+      "lastOutcome": "BLOCKED"
+    },
+    {
+      "step": "check",
+      "check": "no intent was opened for the second bill"
+    },
+    {
+      "step": "check",
+      "check": "after revoke: nothing opened, nothing paid"
+    },
+    {
+      "step": "second bill blocked after revoke",
+      "status": "blocked",
+      "reason": "GRANT_REVOKED"
+    }
+  ]
+}

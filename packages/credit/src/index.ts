@@ -32,7 +32,7 @@ export const CONTRACT_ERRORS: Record<number, string> = {
   15: "ACCOUNT_PERIOD_LIMIT", 16: "PROTECTED_BALANCE", 17: "INSUFFICIENT_FUNDS", 18: "TOO_MANY_GRANTS",
   19: "OVERFLOW", 20: "ARCHIVED_STATE", 21: "INTENT_NOT_FOUND", 22: "DUPLICATE_INTENT", 23: "INTENT_CLOSED",
   24: "INTENT_EXPIRED", 25: "NOT_FULLY_FUNDED", 26: "OVER_RESERVE", 27: "INSUFFICIENT_FREE_CASH", 28: "TOO_MANY_INTENTS",
-  29: "NOT_RELEASABLE", 30: "UNAUTHORIZED", 31: "EXPIRY_TOO_LATE",
+  29: "NOT_RELEASABLE", 30: "UNAUTHORIZED", 31: "EXPIRY_TOO_LATE", 32: "ACTION_NOT_ALLOWED",
 };
 
 export class CreditError extends Error {
@@ -97,10 +97,25 @@ export interface GrantTerms {
   lifetimeCap: bigint | null;
   validUntil: bigint;
   recipients: string[];
+  /**
+   * `ACT_*` bits the delegate may use. `null` only for grants on accounts deployed before action
+   * flags, which allowed every delegate action implicitly.
+   */
+  actions: number | null;
 }
+/** Grant action bits, as the contract defines them. Each is granted explicitly by the owner. */
+export const ACT = { pay: 1, open: 2, reserve: 4, settle: 8 } as const;
+export type GrantAction = keyof typeof ACT;
+export const ACT_ALL = ACT.pay | ACT.open | ACT.reserve | ACT.settle;
+export const actionBits = (list: readonly GrantAction[]) => list.reduce((b, a) => b | ACT[a], 0);
+export const actionList = (bits: number | null): GrantAction[] =>
+  (Object.keys(ACT) as GrantAction[]).filter((a) => bits === null || (bits & ACT[a]) !== 0);
+/** True if the grant lets its delegate do `a`. Legacy grants (no flags) allowed everything. */
+export const allows = (t: GrantTerms, a: GrantAction) => t.actions === null || (t.actions & ACT[a]) !== 0;
 function termsVal(t: GrantTerms) {
-  // Struct fields in the contract's (alphabetical) order.
+  // Struct fields in the contract's (alphabetical) order. Legacy accounts have no `actions` field.
   return xdr.ScVal.scvMap([
+    ...(t.actions === null ? [] : [new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("actions"), val: u32(t.actions) })]),
     new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("lifetime_cap"), val: opt(t.lifetimeCap === null ? null : i128(t.lifetimeCap)) }),
     new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("max_per_payment"), val: i128(t.maxPerPayment) }),
     new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("period_cap"), val: i128(t.periodCap) }),
@@ -141,7 +156,7 @@ export interface IntentView {
   blocker: string; ledgerTime: bigint;
 }
 /** The calls a grant's delegate key may ever sign. Nothing else: no grants, withdrawals or transfers. */
-export const DELEGATE_CALLS = ["delegate_pay", "settle_intent", "release_intent"] as const;
+export const DELEGATE_CALLS = ["delegate_pay", "open_intent", "reserve_cash", "settle_intent", "release_intent"] as const;
 export type DelegateCall = (typeof DELEGATE_CALLS)[number];
 
 export function createCredit(net: CreditNetwork) {
@@ -191,11 +206,24 @@ export function createCredit(net: CreditNetwork) {
       maxPerPayment: BigInt(v.grant.terms.max_per_payment), periodCap: BigInt(v.grant.terms.period_cap),
       lifetimeCap: v.grant.terms.lifetime_cap === undefined || v.grant.terms.lifetime_cap === null ? null : BigInt(v.grant.terms.lifetime_cap),
       validUntil: BigInt(v.grant.terms.valid_until), recipients: v.grant.terms.recipients,
+      actions: v.grant.terms.actions === undefined || v.grant.terms.actions === null ? null : Number(v.grant.terms.actions),
     },
     windowSpent: BigInt(v.window_spent), windowEndsAt: BigInt(v.window_ends_at), lifetimeSpent: BigInt(v.lifetime_spent),
     nextSequence: BigInt(v.next_sequence), ledgerTime: BigInt(v.ledger_time),
     windowCommitted: BigInt(v.window_committed ?? 0), lifetimeCommitted: BigInt(v.lifetime_committed ?? 0),
   });
+  /** Builds, checks, signs and sends one allowlisted delegate call; the hash is recorded before broadcast. */
+  async function signDelegate(delegate: Keypair, contract: string, call: DelegateCall, args: xdr.ScVal[], onSubmitted: (hash: string) => Promise<void>) {
+    const tx = await prepare(delegate.publicKey(), new Contract(contract).call(call, ...args), 120);
+    assertOnlyDelegateCall(tx, contract, call, args, delegate.publicKey());
+    tx.sign(delegate);
+    const hash = Buffer.from(tx.hash()).toString("hex");
+    await onSubmitted(hash);
+    const sent = await server.sendTransaction(tx);
+    if (sent.status === "ERROR") throw new CreditError("TX_REJECTED", "Stellar rejected the transaction. Nothing moved.");
+    const result = await confirmed(hash);
+    return { hash, ledger: result?.ledger ?? null, status: result ? "CONFIRMED" as const : "UNKNOWN" as const };
+  }
   const variant = (x: unknown) => String(Array.isArray(x) ? x[0] : x);
   const toIntent = (v: any): IntentView => ({
     id: BigInt(v.id), digest: Buffer.from(v.intent.digest).toString("hex"), recipient: v.intent.recipient,
@@ -331,15 +359,36 @@ export function createCredit(net: CreditNetwork) {
       if (!g || g.delegate !== delegate.publicKey() || i.grantId !== p.grantId) throw new CreditError("UNAUTHORIZED", "This signer is not the intent's delegate.");
       if (p.call === "settle_intent" && i.blocker !== "OK") throw new CreditError(i.blocker, `The account would refuse: ${i.blocker}`);
       const args = p.call === "settle_intent" ? [addr(delegate.publicKey()), u64(p.intentId)] : [u64(p.intentId)];
-      const tx = await prepare(delegate.publicKey(), new Contract(p.contract).call(p.call, ...args), 120);
-      assertOnlyDelegateCall(tx, p.contract, p.call, args, delegate.publicKey());
-      tx.sign(delegate);
-      const hash = Buffer.from(tx.hash()).toString("hex");
-      await p.onSubmitted(hash);
-      const sent = await server.sendTransaction(tx);
-      if (sent.status === "ERROR") throw new CreditError("TX_REJECTED", "Stellar rejected the transaction. Nothing moved.");
-      const result = await confirmed(hash);
-      return { hash, ledger: result?.ledger ?? null, status: result ? "CONFIRMED" as const : "UNKNOWN" as const };
+      return signDelegate(delegate, p.contract, p.call, args, p.onSubmitted);
+    },
+
+    /**
+     * Opens an exact intent under a grant with the grant's own key (needs the grant's OPEN flag). The
+     * revisions are read from chain now, so the intent binds the grant and policy as they stand.
+     */
+    async delegateOpen(p: {
+      contract: string; grantId: number; sealedSecret: string; key: Buffer;
+      digest: string; recipient: string; target: bigint; expiresAt: bigint; onSubmitted: (hash: string) => Promise<void>;
+    }) {
+      const delegate = Keypair.fromSecret(openSecret(p.sealedSecret, p.key));
+      const [acct, g] = await Promise.all([this.account(p.contract), this.grant(p.contract, p.grantId)]);
+      if (!g || g.delegate !== delegate.publicKey()) throw new CreditError("UNAUTHORIZED", "This signer is not the grant's delegate.");
+      if (!allows(g.terms, "open")) throw new CreditError("ACTION_NOT_ALLOWED", "This grant does not let its delegate open intents.");
+      const args = [addr(delegate.publicKey()), bytes32(p.digest), addr(p.recipient), i128(p.target), u64(p.expiresAt), opt(u32(p.grantId)), u32(g.revision), u32(acct.policy.revision)];
+      return signDelegate(delegate, p.contract, "open_intent", args, p.onSubmitted);
+    },
+
+    /** Reserves free cash above the floor for an intent under this grant (needs the RESERVE flag). */
+    async delegateReserve(p: {
+      contract: string; grantId: number; intentId: bigint; amount: bigint; ref: string; sealedSecret: string; key: Buffer;
+      onSubmitted: (hash: string) => Promise<void>;
+    }) {
+      const delegate = Keypair.fromSecret(openSecret(p.sealedSecret, p.key));
+      const [i, g] = await Promise.all([this.intent(p.contract, p.intentId), this.grant(p.contract, p.grantId)]);
+      if (!i || i.grantId !== p.grantId || !g || g.delegate !== delegate.publicKey()) throw new CreditError("UNAUTHORIZED", "This signer is not the intent's delegate.");
+      if (!allows(g.terms, "reserve")) throw new CreditError("ACTION_NOT_ALLOWED", "This grant does not let its delegate reserve cash.");
+      const args = [addr(delegate.publicKey()), u64(p.intentId), i128(p.amount), bytes32(p.ref)];
+      return signDelegate(delegate, p.contract, "reserve_cash", args, p.onSubmitted);
     },
   };
 

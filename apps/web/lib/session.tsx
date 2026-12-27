@@ -51,6 +51,8 @@ function useSessionState() {
     disconnectStellar: wallet.disconnect,
     /** Signs a Stellar transaction with the connected wallet; returns the signed XDR. */
     signStellarTx: wallet.signTransaction,
+    /** SEP-53 signature over plain text (agent policy, obligations). Signs no transaction. */
+    signStellarMessage: wallet.signMessage,
     async verify() {
       const { nonce, message } = await api<{ nonce: string; message: string }>("/api/auth/challenge", { base: base.address, stellar });
       await api("/api/auth/verify", { nonce, ...(await signBoth(message, base.address!, wallet.signMessage)) });

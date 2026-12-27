@@ -2,6 +2,9 @@ import { credit, creditError } from "../../../../../lib/credit";
 import { fundingRouter } from "../../../../../lib/funding";
 import { session } from "../../../../../lib/bridge";
 import { BadRequest, handle, json, sameOrigin } from "../../../../../lib/server";
+import { treasuryAgent } from "../../../../../lib/treasury-agent";
+
+export const maxDuration = 60;
 
 type Context = { params: Promise<{ id: string; action: string[] }> };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -28,6 +31,7 @@ export const GET = (_req: Request, context: Context) => handle(async () => {
     if (path === "payments/:id") return json(await svc.payment(user.stellar, id, sub));
     if (path === "intents") return json({ intents: await svc.intents.list(user.stellar, id) });
     if (path === "intents/:id") return json(await svc.intents.get(user.stellar, id, sub));
+    if (path === "agent") return json(await (await treasuryAgent()).view(user.stellar, id));
     return json({ error: "not found" }, 404);
   } catch (e) { return creditError(e) ?? Promise.reject(e); }
 });
@@ -52,6 +56,13 @@ export const GET = (_req: Request, context: Context) => handle(async () => {
  *   intents/:id/settle                 delegated: signed by the grant's key, only settle_intent; owner-only: unsigned for the owner
  *   intents/:id/cancel-drafts          intents/:id/release-drafts
  *   intents/:id/receipts { hash, plan? }    confirm any step; read back from chain
+ *
+ * Treasury agent (owner approvals are SEP-53 signatures over exact text; nothing here signs a transaction):
+ *   agent/policy-drafts { cashTarget?, maxPayment?, maxNewDebt?, routes?, autoOpen?, autoReserve?, autoSettle?, intervalSecs? }
+ *   agent/policy-confirm { draft, signature }       agent/start   agent/stop   agent/run-now
+ *   obligations/drafts { grant, recipient, amount, label, firstDueAt, intervalDays?, maxOccurrences?, leadMinutes?, graceMinutes? }
+ *   obligations/:id/confirm { signature }           obligations/:id/pause
+ *   agent/approvals/:id/reject                      approve through intents/:id/funding-plans/:id/approve
  */
 export const POST = (req: Request, context: Context) => handle(async () => {
   sameOrigin(req);
@@ -87,11 +98,29 @@ export const POST = (req: Request, context: Context) => handle(async () => {
       case "intents/:id/deposit-drafts": return json(await svc.intents.depositTx(owner, id, sub, body.amount));
       case "intents/:id/funding-plans": return json(await svc.intents.plan(owner, id, sub,
         fundingRouter({ owner, base: user.base, solana: user.solana, walletUsdc: () => svc.chain.usdcBalance(owner) }), body));
-      case "intents/:id/funding-plans/:id/approve": return json(await svc.intents.approve(owner, id, sub, ids[1] ?? "", body.hash, body.option));
+      case "intents/:id/funding-plans/:id/approve": {
+        const p = await svc.intents.approve(owner, id, sub, ids[1] ?? "", body.hash, body.option);
+        await svc.store.markApprovalForPlan(p.id, "approved");
+        return json(p);
+      }
       case "intents/:id/settle": return json(await svc.intents.settle(owner, id, sub));
       case "intents/:id/cancel-drafts": return json(await svc.intents.cancelTx(owner, id, sub));
       case "intents/:id/release-drafts": return json(await svc.intents.releaseTx(owner, id, sub));
-      case "intents/:id/receipts": return json(await svc.intents.confirm(owner, id, sub, String(body.hash ?? ""), body.plan));
+      case "intents/:id/receipts": {
+        const v = await svc.intents.confirm(owner, id, sub, String(body.hash ?? ""), body.plan);
+        // A confirmed funding step wakes the agent now rather than at its next scheduled run.
+        await svc.store.wakeAgent(id, "funding-confirmed");
+        return json(v);
+      }
+      case "agent/policy-drafts": return json(await (await treasuryAgent(new URL(req.url).origin)).policyDraft(owner, id, body));
+      case "agent/policy-confirm": return json(await (await treasuryAgent()).policyConfirm(owner, id, body.draft, body.signature));
+      case "agent/start": return json(await (await treasuryAgent()).start(owner, id));
+      case "agent/stop": return json(await (await treasuryAgent()).stop(owner, id));
+      case "agent/run-now": return json(await (await treasuryAgent()).runNow(owner, id));
+      case "agent/approvals/:id/reject": return json(await (await treasuryAgent()).rejectApproval(owner, id, sub));
+      case "obligations/drafts": return json(await (await treasuryAgent(new URL(req.url).origin)).obligationDraft(owner, id, body));
+      case "obligations/:id/confirm": return json(await (await treasuryAgent()).obligationConfirm(owner, id, sub, body.signature));
+      case "obligations/:id/pause": return json(await (await treasuryAgent()).obligationPause(owner, id, sub));
       default: return json({ error: "not found" }, 404);
     }
   } catch (e) { return creditError(e) ?? Promise.reject(e); }

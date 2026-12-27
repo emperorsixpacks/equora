@@ -40,7 +40,8 @@
     "test:intent-service": "tsx scripts/intent-service-testnet.ts",
     "test:intent-api": "tsx scripts/intent-api-testnet.ts",
     "test:intent-agent": "tsx scripts/intent-agent-testnet.ts",
-    "test:intent-loan": "tsx scripts/intent-loan-testnet.ts"
+    "test:intent-loan": "tsx scripts/intent-loan-testnet.ts",
+    "test:agent-autonomous": "tsx scripts/agent-autonomous-testnet.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

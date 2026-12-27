@@ -15,8 +15,8 @@ import { CreditError, createCredit, signerKey } from "./index";
 import { createCreditService } from "./service";
 import { createCreditStore, type CreditEnv } from "./store";
 
-/** The audited credit-account Wasm already uploaded to testnet (see evidence/testnet-credit-account.json). */
-export const TESTNET_WASM = "bb330ef35fad5588646a423e58060fcd752024a033d67d3a7731ab5c6efedac9";
+/** The credit-account Wasm (with grant action flags) uploaded to testnet; see evidence/testnet-intents.json. */
+export const TESTNET_WASM = "3d971fb857df296d754b72f1389c034745a5b561ae76cf818154dc78d5fe4ec9";
 /** Equora's cap on XOXNO debt / collateral value. */
 export const XOXNO_APP_LTV_BPS = 3500n;
 

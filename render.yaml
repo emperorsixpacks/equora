@@ -27,6 +27,11 @@ services:
         fromDatabase: { name: equora-db, property: connectionString }
       - key: SIGNER_ENCRYPTION_KEY
         sync: false
+      # The treasury agent's clock: the monitor calls the web app's tick endpoint with this secret.
+      - key: AGENT_TICK_SECRET
+        sync: false
+      - key: AGENT_TICK_URL
+        value: https://equora-sepia.vercel.app/api/agent/tick
 
   # CCTP bridge worker: advances transfers between Base, Solana and Stellar.
   - type: worker

@@ -63,6 +63,7 @@ A credit account is a Soroban contract owned by your Stellar wallet. It holds US
 | Lifetime | Optional total cap over the grant's life. |
 | End date | The grant stops working on its own. |
 | Revoke | Permanent. A revoked grant can never pay again. |
+| Actions | What the grant's key may do: `pay`, `open` intents, `reserve` free cash, `settle`. Open or reserve needs settle too. |
 
 Every grant change carries an expected revision, so a stale draft can never overwrite newer rules.
 
@@ -125,7 +126,22 @@ that are blocked or slow. Where it is safe, it recovers on its own: it releases 
 that never reached the chain, and marks grants revoked outside the app. Everything else comes with exact steps.
 See [docs/RECOVERY.md](docs/RECOVERY.md).
 
-### 7. An assistant with typed tools
+### 7. A treasury agent that runs on its own
+
+The owner signs two kinds of plain text in their Stellar wallet (SEP-53; no transaction): an **operating policy**
+(largest payment, free-cash target, how much new debt it may *propose*, routes, how often it runs) and
+**bills**, one-off or recurring, each to a vendor on the agent's grant. From then on a scheduler runs each
+account on its own clock. For each payment that comes due, the agent opens exactly one intent (keyed to that
+payment, so retries and duplicate triggers land on the same intent), reserves whatever free cash the account
+has, and, if cash is short, raises one approval card with the exact funding plan. Once the owner funds it, the
+agent settles on its next run. It never borrows, sells, repays or withdraws, and every loan still needs the
+owner's own signature. Each run holds a lease with a fence, so two clocks cannot act twice; every action is
+journaled with its transaction, and a daily report separates actual balances from plans.
+
+The clock is `POST /api/agent/tick`, called by the monitor worker with `AGENT_TICK_SECRET`. Stopping the agent
+in the app stops new actions; revoking the grant on chain stops the key itself.
+
+### 8. An assistant with typed tools
 
 The owner can ask an assistant (Groq, `openai/gpt-oss-120b`) about their treasury. It works through eleven typed
 tools: `get_accounts`, `get_grant`, `preview_payment`, `create_payment_request`, `get_payment_status`,
@@ -196,7 +212,7 @@ call before signing. The contract still checks every rule.
 | [`contracts/credit-account`](contracts/credit-account/src/lib.rs) | The Soroban treasury contract: grants, liquidity intents, and their tests. |
 | [`contracts/spending-vault`](contracts/spending-vault/src/lib.rs) | The earlier single-delegate vault, kept for reference. |
 | [`apps/web`](apps/web) | Next.js 16 app: home, accounts console, markets, Base, Solana, transfers, API routes. |
-| [`apps/worker`](apps/worker/src) | Bridge worker (`main.ts`) and risk monitor (`monitor.ts`). |
+| [`apps/worker`](apps/worker/src) | Bridge worker (`main.ts`), and risk monitor plus the treasury agent's clock (`monitor.ts`). |
 | [`packages/credit`](packages/credit/src) | Credit and intent services, funding planner, Postgres store, monitor and recovery. |
 | [`packages/lending`](packages/lending/src) | Morpho, Kamino and XOXNO adapters. |
 | [`packages/risk`](packages/risk/src) | Rule-based risk: alerts, stress scenarios, per-protocol checks. |
@@ -217,6 +233,7 @@ record to [`evidence/`](evidence). Links go to Stellar Expert.
 | **Intents, service:** planner quotes 2 cash + 3 wallet, owner approves the hash, sealed grant key settles, idempotent replay | `pnpm test:intent-service` | [testnet-intent-service.json](evidence/testnet-intent-service.json), settle [`47cb…7f5c`](https://stellar.expert/explorer/testnet/tx/47cbfe545770d33f94f1971092142db374d34596b8f6bb812589fdb78fd47f5c) |
 | **Intents, HTTP API:** the same flow signed in with both wallets, with every live route quoted and excluded routes explained | `pnpm test:intent-api` | [testnet-intent-api.json](evidence/testnet-intent-api.json), settle [`bf6b…0c13`](https://stellar.expert/explorer/testnet/tx/bf6b17958fc8c4bd0720ec75c3bcf58159a33d95b7c2f9fc88cf9016b0e30c13) |
 | **Intents, assistant:** drafted, planned and settled from plain-language requests; injection attempt moves nothing | `pnpm test:intent-agent` | [testnet-intent-agent.json](evidence/testnet-intent-agent.json), settle [`3875…a08d`](https://stellar.expert/explorer/testnet/tx/38757a2237f54d22dc3c0f25b971c43bc4ddc2848645a718aec582f962caa08d) |
+| **Treasury agent, no chat:** owner signs a policy and a 5 USDC bill; on the clock alone the agent opens it, reserves the 2 free USDC and asks for 3; the owner deposits 3 and the agent settles exactly 5. Parallel triggers, a web app restart and later ticks double nothing; after a revoke the next bill is blocked | `pnpm test:agent-autonomous 1`, restart, `… 2` | [testnet-agent-autonomous.json](evidence/testnet-agent-autonomous.json), open [`d4f1…d691`](https://stellar.expert/explorer/testnet/tx/d4f1e4c274ca46764d7bda6665db868460668a93c96c86a24ba05e6b8a22d691), reserve [`51c7…c0bb`](https://stellar.expert/explorer/testnet/tx/51c78fbcd3ae56b9a099f4da6b21897e770c3746a44d7ef33a4a3b898e72c0bb), settle [`de4d…7719`](https://stellar.expert/explorer/testnet/tx/de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719) |
 | **Intents, loan-funded:** wallet held back, so the plan funds 3 of 5 USDC with one XOXNO loan; owner borrows to their wallet, deposits it, the grant's key settles, then the loan is repaid in full and the XLM withdrawn | `pnpm test:intent-loan` | [testnet-intent-loan.json](evidence/testnet-intent-loan.json), borrow [`de11…f2f`](https://stellar.expert/explorer/testnet/tx/de11ebeaf1a5d161f9f41945b98055dd60535deb062915e14f33de9b3c30cf2f), settle [`94a1…7ea9`](https://stellar.expert/explorer/testnet/tx/94a1e6579347f61820f4bc4859565fe9f9696283d80d447ee42985d0e4a67ea9), repay [`638d…3fb`](https://stellar.expert/explorer/testnet/tx/638d34d201b237c7b6899a9372d4a8eb4ff3d5a8dc51368ff7f5394227d0d3fb) |
 | Contract: grants, caps, refusals, revoke, owner withdraw | `pnpm test:credit-account` | [testnet-credit-account.json](evidence/testnet-credit-account.json), contract [`CCUC…LTMY`](https://stellar.expert/explorer/testnet/contract/CCUCEFWNVKTHKCCIMPRXTCKRTKYB77WNZG7CBPOU7JYUPFEHO5JILTMY) |
 | Service and API: drafts, idempotent payments, reconciliation | `pnpm test:credit-service`, `pnpm test:credit-api` | [testnet-credit-service.json](evidence/testnet-credit-service.json) |
@@ -273,13 +290,15 @@ All settings live in `apps/web/.env.local`. The full list, with comments, is in 
 | `NEXT_PUBLIC_REOWN_PROJECT_ID` | Base wallets through Reown AppKit. |
 | `MAINNET_WRITE_ENABLED`, `PILOT_*_ADDRESS` | The mainnet pilot. Off unless enabled and the signed-in wallet is the pilot wallet. |
 | `MONITOR_INTERVAL_SECS` | Seconds between monitor passes. |
+| `AGENT_TICK_SECRET` | At least 32 characters. Guards the agent's clock endpoint; set the same value in the web app and the monitor. |
+| `AGENT_TICK_URL`, `AGENT_TICK_SECS` | On the monitor: the web app's `/api/agent/tick` URL, and seconds between ticks (default 10). |
 
 ## Testing
 
 ```sh
-pnpm test              # unit tests: 17 files, 123 tests
+pnpm test              # unit tests: 18 files, 132 tests
 pnpm typecheck         # root and web app
-pnpm test:contract     # Soroban contract tests (cargo): 32 tests, 11 on intents
+pnpm test:contract     # Soroban contract tests (cargo): 34 tests, 11 on intents, 2 on action flags
 pnpm test:db           # store and worker tests against Postgres
 pnpm test:fork         # Morpho lifecycle on a local Base fork (Foundry)
 ```
@@ -292,7 +311,8 @@ The live runs in [Proof on testnet](#proof-on-testnet) need throwaway keys in a 
 - **Non-custodial.** The owner's wallets sign every owner action: creating accounts, grants, deposits,
   withdrawals, policy changes, loans. Equora's server never signs for the owner.
 - **One narrow server key per grant.** Each grant's delegate key is generated server-side, sealed with
-  AES-256-GCM, and only ever used to sign `delegate_pay`, `settle_intent` or `release_intent` for its own grant.
+  AES-256-GCM, and only ever used to sign `delegate_pay`, `open_intent`, `reserve_cash`, `settle_intent` or `release_intent` for its own
+  grant, and the contract checks the grant's action flags for each.
   It is never sent to the browser, the assistant or logs.
 - **Exact settlement.** An intent pays its fixed amount to its fixed payee once. Its digest binds the network,
   treasury, payee, amount, deadline, grant and request; reserved cash cannot be spent any other way.
@@ -316,7 +336,10 @@ What V4 asked for and what is built is tracked in [docs/V4-STATUS.md](docs/V4-ST
 - **Fixed windows.** Window caps reset at window boundaries, so a full cap can be spent just before and again just
   after one. A delegated intent's deadline must fall inside the current window.
 - **Intents need a new account.** Accounts deployed before intents keep working for grants and payments but
-  cannot hold intents.
+  cannot hold intents. Accounts deployed before action flags have grants that may do everything; the treasury
+  agent needs an account made with the current contract.
+- **The agent's clock runs in the web app.** The monitor worker only calls it. If the worker stops, no new
+  agent actions happen; nothing in flight is lost, since state and leases are in Postgres.
 - **Loans fund intents through the owner's wallet.** A loan lands in the owner's wallet and is then deposited into
   the intent, each step signed by the owner. On testnet only XOXNO can do this: Morpho and Kamino are mainnet
   markets, so the planner lists them as excluded for a testnet treasury.

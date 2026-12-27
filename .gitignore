@@ -12,3 +12,4 @@ contracts/**/test_snapshots/
 *.tsbuildinfo
 next-env.d.ts
 .vercel
+.agent-proof-state.json

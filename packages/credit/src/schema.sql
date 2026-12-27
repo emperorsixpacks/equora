@@ -203,3 +203,108 @@ CREATE TABLE IF NOT EXISTS funding_plans (
   created_at  timestamptz NOT NULL DEFAULT now(),
   UNIQUE (intent_row, revision)
 );
+
+-- ----- Autonomous treasury agent -----
+-- The owner's operating mandate for the agent: application rules only (targets, caps, freshness). The
+-- chain-enforced part is the grant. Each revision is signed by the owner's Stellar wallet (SEP-53).
+CREATE TABLE IF NOT EXISTS agent_policies (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id  uuid NOT NULL REFERENCES credit_accounts (id),
+  revision    int NOT NULL,
+  policy      jsonb NOT NULL,
+  message     text NOT NULL,
+  signature   text,
+  status      text NOT NULL CHECK (status IN ('draft', 'active', 'superseded')),
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  approved_at timestamptz,
+  UNIQUE (account_id, revision)
+);
+
+-- Owner-approved obligations: one-off or a fixed amount every N days, to one grant recipient.
+CREATE TABLE IF NOT EXISTS obligations (
+  id              uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id      uuid NOT NULL REFERENCES credit_accounts (id),
+  grant_row       uuid NOT NULL REFERENCES account_grants (id),
+  label           text NOT NULL,
+  recipient       text NOT NULL,
+  amount          numeric(39, 0) NOT NULL CHECK (amount > 0),
+  first_due_at    timestamptz NOT NULL,
+  interval_days   int CHECK (interval_days IS NULL OR interval_days BETWEEN 1 AND 31),
+  max_occurrences int NOT NULL CHECK (max_occurrences BETWEEN 1 AND 52),
+  -- The agent opens each occurrence this long before it is due, and it must settle by due + grace.
+  lead_minutes    int NOT NULL,
+  grace_minutes   int NOT NULL,
+  message         text NOT NULL,
+  signature       text,
+  status          text NOT NULL CHECK (status IN ('draft', 'active', 'paused', 'ended')),
+  created_at      timestamptz NOT NULL DEFAULT now(),
+  approved_at     timestamptz
+);
+CREATE INDEX IF NOT EXISTS obligations_account ON obligations (account_id, status);
+
+-- One row per due date. The key is a hash of (env, account, obligation, revision, due instant): the same
+-- occurrence can never open two intents, whatever retries, restarts or duplicate triggers happen.
+CREATE TABLE IF NOT EXISTS obligation_occurrences (
+  id             uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  obligation_id  uuid NOT NULL REFERENCES obligations (id),
+  seq            int NOT NULL,
+  due_at         timestamptz NOT NULL,
+  occurrence_key text NOT NULL UNIQUE,
+  intent_row     uuid REFERENCES liquidity_intents (id),
+  status         text NOT NULL CHECK (status IN ('scheduled', 'open', 'settled', 'closed', 'blocked', 'skipped')),
+  reason         text,
+  created_at     timestamptz NOT NULL DEFAULT now(),
+  updated_at     timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (obligation_id, seq)
+);
+
+-- The agent's switch, schedule and lease per account. The lease fence increases on every claim, so a
+-- run that lost its lease cannot write over a newer one.
+CREATE TABLE IF NOT EXISTS agent_state (
+  account_id       uuid PRIMARY KEY REFERENCES credit_accounts (id),
+  enabled          boolean NOT NULL DEFAULT false,
+  next_run_at      timestamptz,
+  wake_reason      text,
+  last_run_at      timestamptz,
+  last_outcome     text,
+  lease_holder     text,
+  lease_fence      bigint NOT NULL DEFAULT 0,
+  lease_expires_at timestamptz
+);
+
+-- Every agent cycle: what woke it, what it saw, each step it took and how it ended.
+CREATE TABLE IF NOT EXISTS treasury_runs (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id  uuid NOT NULL REFERENCES credit_accounts (id),
+  trigger     text NOT NULL,
+  fence       bigint NOT NULL,
+  outcome     text,
+  snapshot    jsonb,
+  steps       jsonb NOT NULL DEFAULT '[]',
+  started_at  timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz,
+  ms          int
+);
+CREATE INDEX IF NOT EXISTS treasury_runs_account ON treasury_runs (account_id, started_at DESC);
+
+-- Exact funding proposals the agent raised for the owner. Approving one uses the plan's own endpoint.
+CREATE TABLE IF NOT EXISTS agent_approvals (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id  uuid NOT NULL REFERENCES credit_accounts (id),
+  intent_row  uuid NOT NULL REFERENCES liquidity_intents (id),
+  plan_id     uuid NOT NULL UNIQUE REFERENCES funding_plans (id),
+  status      text NOT NULL CHECK (status IN ('open', 'approved', 'rejected', 'superseded', 'closed')),
+  summary     jsonb NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz
+);
+CREATE INDEX IF NOT EXISTS agent_approvals_account ON agent_approvals (account_id, status);
+
+-- One deterministic in-app report per account per UTC day.
+CREATE TABLE IF NOT EXISTS treasury_reports (
+  account_id  uuid NOT NULL REFERENCES credit_accounts (id),
+  day         date NOT NULL,
+  report      jsonb NOT NULL,
+  created_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (account_id, day)
+);

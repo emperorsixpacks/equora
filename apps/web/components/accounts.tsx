@@ -8,6 +8,7 @@ import { FundingProposal } from "./funding-proposal";
 import { Intents } from "./intents";
 import { XoxnoPanel } from "./xoxno-panel";
 import { MonitorPanel } from "./monitor-panel";
+import { AgentConsole } from "./agent-console";
 import { Band, BandStats, Shell } from "./shell";
 
 type Net = { env: "testnet" | "mainnet"; passphrase: string; rpc: string };
@@ -15,17 +16,25 @@ type Summary = { id: string; name: string; contract: string; balance: string | n
 type Grant = {
   id: string; label: string; delegate: string; grantId: number | null; status: "pending" | "active" | "revoked"; createTx: string | null; revokeTx: string | null;
   onChain: null | {
+    actions: GrantAction[]; flags: boolean;
     revision: number; maxPerPayment: string; periodCap: string; lifetimeCap: string | null; windowSpent: string; lifetimeSpent: string;
     periodDays: number; windowEndsAt: number; validUntil: number; expired: boolean; recipients: { address: string; label: string | null }[];
   };
 };
+type GrantAction = "pay" | "open" | "reserve" | "settle";
+const ACTIONS: { id: GrantAction; label: string; help: string }[] = [
+  { id: "pay", label: "Pay", help: "send a direct payment to a listed vendor" },
+  { id: "open", label: "Open intents", help: "hold an exact obligation on chain" },
+  { id: "reserve", label: "Reserve cash", help: "set free treasury cash aside for an intent" },
+  { id: "settle", label: "Settle intents", help: "pay a fully funded intent, once" },
+];
 type OwnerAction = (path: string, body: object, done: string, confirm?: (draft: { grant?: string }) => string) => Promise<boolean>;
 type Payment = { id: string; grant: string; by: string; recipient: string; recipientLabel: string | null; amount: string; memo: string | null; status: string; reason: string | null; txHash: string | null; at: string };
 type Detail = {
   id: string; name: string; contract: string; env: string; walletUsdc: string; delegatePayments: boolean;
   chain: {
     balance: string; spendable: string; floor: string; paused: boolean; windowCap: string | null; windowSpent: string; windowEndsAt: number; periodDays: number; activeGrants: number;
-    intents: boolean; reserved: string; free: string; windowCommitted: string; activeIntents: number;
+    intents: boolean; reserved: string; free: string; windowCommitted: string; activeIntents: number; actionFlags: boolean;
   };
   grants: Grant[]; recipients: { label: string; address: string }[]; payments: Payment[];
 };
@@ -261,12 +270,16 @@ function AccountView({ d, busy, explorer, ownerAction, pay, run, sign, refresh }
         {!d.delegatePayments && <p className="mb-4 text-sm font-semibold text-caution">Agent payments are switched off on this server. Requests are checked and recorded, then refused.</p>}
         <div className="grid gap-5 xl:grid-cols-2">
           {d.grants.map((g) => <GrantCard key={g.id} g={g} busy={busy} explorer={explorer} ownerAction={ownerAction} pay={pay} />)}
-          <NewGrant busy={busy} known={d.recipients} ownerAction={ownerAction} />
+          <NewGrant busy={busy} known={d.recipients} ownerAction={ownerAction} flags={d.chain.actionFlags} />
         </div>
       </Section>
 
       <Section id="intents" title="Liquidity intents" lede="Exact obligations held on Stellar: one payee, one amount, one deadline. Cash is reserved until the intent is funded, then it settles once, in full, under its grant.">
         <Intents accountId={d.id} grants={d.grants} known={d.recipients} enabled={d.chain.intents} sign={sign} explorer={(h) => explorer("tx", h)} onChange={refresh} />
+      </Section>
+
+      <Section id="agent" title="Treasury agent" lede="Give it a policy and a list of bills. On schedule it opens each bill as an intent, sets free cash aside, and settles once funded. When cash is short it asks you, with an exact plan. It never borrows.">
+        <AgentConsole accountId={d.id} grants={d.grants} known={d.recipients} explorer={(h) => explorer("tx", h)} onChange={refresh} />
       </Section>
 
       <Section id="receipts" title="Receipts" lede="Every payment request, paid or refused, with the reason and the Stellar transaction.">
@@ -328,6 +341,7 @@ function GrantCard({ g, busy, explorer, ownerAction, pay }: {
             <Meter label={`This window, resets ${when(o.windowEndsAt)}`} used={o.windowSpent} cap={o.periodCap} />
             {o.lifetimeCap && <Meter label="Lifetime" used={o.lifetimeSpent} cap={o.lifetimeCap} />}
             <p className="text-xs text-muted">Pays only: {o.recipients.map((r) => r.label ?? short(r.address)).join(", ")}</p>
+            <p className="text-xs text-muted">May: {o.flags ? ACTIONS.filter((x) => o.actions.includes(x.id)).map((x) => x.label.toLowerCase()).join(", ") : "pay and settle (account made before per-action grants)"}</p>
           </div>
         </>
       )}
@@ -357,7 +371,7 @@ function GrantCard({ g, busy, explorer, ownerAction, pay }: {
   );
 }
 
-function NewGrant({ busy, known, ownerAction }: { busy: boolean; known: { label: string; address: string }[]; ownerAction: OwnerAction }) {
+function NewGrant({ busy, known, ownerAction, flags }: { busy: boolean; known: { label: string; address: string }[]; ownerAction: OwnerAction; flags: boolean }) {
   const [open, setOpen] = useState(false);
   const [label, setLabel] = useState("Research agent");
   const [per, setPer] = useState("1");
@@ -365,6 +379,9 @@ function NewGrant({ busy, known, ownerAction }: { busy: boolean; known: { label:
   const [lifetime, setLifetime] = useState("");
   const [validDays, setValidDays] = useState("30");
   const [vendors, setVendors] = useState<{ label: string; address: string }[]>(known.length ? [known[0]!] : [{ label: "", address: "" }]);
+  const [actions, setActions] = useState<GrantAction[]>(["pay", "settle"]);
+  const toggle = (a: GrantAction) => setActions((xs) => (xs.includes(a) ? xs.filter((x) => x !== a) : [...xs, a]));
+  const needsSettle = (actions.includes("open") || actions.includes("reserve")) && !actions.includes("settle");
   const edit = (i: number, k: "label" | "address", v: string) => setVendors((vs) => vs.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   if (!open) return (
     <button className="flex min-h-64 flex-col items-center justify-center gap-2 rounded-[1.5rem] border-2 border-dashed border-ink/40 p-6 font-bold transition-colors hover:border-ink hover:bg-stellar" onClick={() => setOpen(true)}>
@@ -393,10 +410,24 @@ function NewGrant({ busy, known, ownerAction }: { busy: boolean; known: { label:
         ))}
         {vendors.length < 10 && <button type="button" className="mt-2 text-sm font-semibold text-action underline" onClick={() => setVendors((vs) => [...vs, { label: "", address: "" }])}>Add vendor</button>}
       </fieldset>
+      {!flags && <p className="mt-4 text-xs text-muted">This account was made before per-action grants, so its agents may pay and settle. Open a new account to give the treasury agent its own rights.</p>}
+      {flags && <fieldset className="mt-4">
+        <legend className="text-sm text-muted">What this agent may do (the contract checks each one)</legend>
+        <div className="mt-1 grid gap-1 sm:grid-cols-2">
+          {ACTIONS.map((x) => (
+            <label key={x.id} className="flex items-start gap-2 text-sm">
+              <input type="checkbox" className="mt-1 accent-ink" checked={actions.includes(x.id)} onChange={() => toggle(x.id)} />
+              <span><span className="font-semibold">{x.label}</span> <span className="text-muted">{x.help}</span></span>
+            </label>
+          ))}
+        </div>
+        <p className="mt-1 text-xs text-muted">For the treasury agent, tick open, reserve and settle. It still cannot borrow, sell or move funds out.</p>
+        {needsSettle && <p className="mt-1 text-xs font-semibold text-danger">An agent that opens or reserves must also be allowed to settle.</p>}
+      </fieldset>}
       <div className="mt-4 flex gap-3">
-        <button className="btn btn-primary" disabled={busy || !label || !per || !cap || vendors.some((v) => !v.address)} onClick={() => ownerAction("grants/drafts", {
+        <button className="btn btn-primary" disabled={busy || !label || !per || !cap || (flags && (!actions.length || needsSettle)) || vendors.some((v) => !v.address)} onClick={() => ownerAction("grants/drafts", {
           label, maxPerPayment: per, periodCap: cap, lifetimeCap: lifetime || null, periodDays: 30, validDays: Number(validDays),
-          recipients: vendors.map((v) => ({ address: v.address, label: v.label || null })),
+          recipients: vendors.map((v) => ({ address: v.address, label: v.label || null })), ...(flags ? { actions } : {}),
         }, `${label} can now pay within its limits.`, (draft) => `grants/${draft.grant}/confirm`).then((ok) => ok && setOpen(false))}>Sign grant</button>
         <button className="btn btn-secondary" onClick={() => setOpen(false)}>Cancel</button>
       </div>

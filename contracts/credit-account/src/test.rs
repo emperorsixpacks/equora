@@ -7,7 +7,7 @@ use soroban_sdk::{
     vec, Address, BytesN, Env, IntoVal, InvokeError, Val, Vec,
 };
 
-use crate::{CreditAccount, CreditAccountClient, Error, GrantStatus, GrantTerms, IntentState, MAX_ACTIVE_GRANTS, MAX_RECIPIENTS};
+use crate::{CreditAccount, CreditAccountClient, Error, GrantStatus, GrantTerms, IntentState, ACT_ALL, ACT_OPEN, ACT_PAY, ACT_RESERVE, ACT_SETTLE, MAX_ACTIVE_GRANTS, MAX_RECIPIENTS};
 
 const DAY: u64 = 86_400;
 const PERIOD: u64 = 30 * DAY;
@@ -30,7 +30,7 @@ fn terms(env: &Env, per: i128, cap: i128, lifetime: Option<i128>, until: u64, re
     for r in recipients {
         list.push_back((*r).clone());
     }
-    GrantTerms { max_per_payment: per, period_cap: cap, lifetime_cap: lifetime, valid_until: until, recipients: list }
+    GrantTerms { max_per_payment: per, period_cap: cap, lifetime_cap: lifetime, valid_until: until, recipients: list, actions: ACT_ALL }
 }
 
 fn id(env: &Env, n: u8) -> BytesN<32> {
@@ -623,4 +623,78 @@ fn recipients_list_bounds_hold() {
     f.acct.update_grant(&2, &1, &t);
     pay(&f, 2, &f.vendor_a, 1).unwrap();
     let _ = vec![&f.env, f.cloud.clone()];
+}
+
+// ----- Grant action flags -----
+
+/// Opens an intent signed by the grant's delegate rather than the owner.
+fn delegate_open(f: &Fixture, n: u8, delegate: &Address, to: &Address, target: i128, grant: u32) -> Result<u64, Error> {
+    let rev = f.acct.get_grant(&grant).unwrap().grant.revision;
+    let expires = f.env.ledger().timestamp() + 600;
+    match f.acct.try_open_intent(delegate, &id(&f.env, 150 + n), to, &target, &expires, &Some(grant), &rev, &f.acct.get_policy().revision) {
+        Ok(Ok(i)) => Ok(i),
+        Err(Ok(e)) => Err(Error::try_from(e).unwrap()),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+fn with_actions(f: &Fixture, grant: u32, actions: u32) {
+    let g = f.acct.get_grant(&grant).unwrap().grant;
+    let mut t = g.terms.clone();
+    t.actions = actions;
+    f.acct.update_grant(&grant, &g.revision, &t);
+}
+
+#[test]
+fn the_agent_opens_reserves_and_settles_only_with_each_flag() {
+    let f = setup();
+    // The autonomous run: the delegate opens, reserves free cash, and settles, with no owner signature.
+    let i = delegate_open(&f, 1, &f.cloud, &f.vendor_a, 5, 1).unwrap();
+    only(&f, &f.cloud, "reserve_cash", (f.cloud.clone(), i, 5i128, id(&f.env, 9)).into_val(&f.env));
+    f.acct.reserve_cash(&f.cloud, &i, &5, &id(&f.env, 9));
+    only(&f, &f.cloud, "settle_intent", (f.cloud.clone(), i).into_val(&f.env));
+    f.acct.settle_intent(&f.cloud, &i);
+    assert_eq!((state(&f, i), f.token.balance(&f.vendor_a)), ((IntentState::Settled, 0), 5));
+    f.env.mock_all_auths();
+
+    // Without OPEN the delegate cannot open; the owner still can, for a grant that may settle.
+    with_actions(&f, 1, ACT_RESERVE | ACT_SETTLE);
+    assert_eq!(delegate_open(&f, 2, &f.cloud, &f.vendor_a, 5, 1), Err(Error::ActionNotAllowed));
+    let j = open(&f, 3, &f.vendor_a, 5, Some(1)).unwrap();
+
+    // Without RESERVE the delegate cannot hold cash; the owner still can. Editing the grant made
+    // `j` stale, so open a fresh one under the new revision.
+    with_actions(&f, 1, ACT_SETTLE);
+    let k = open(&f, 4, &f.vendor_a, 5, Some(1)).unwrap();
+    fails(f.acct.try_reserve_cash(&f.cloud, &k, &5, &id(&f.env, 10)), Error::ActionNotAllowed);
+    f.acct.reserve_cash(&f.owner, &k, &5, &id(&f.env, 10));
+    f.acct.settle_intent(&f.cloud, &k);
+    assert_eq!(state(&f, k).0, IntentState::Settled);
+    assert_eq!(f.acct.preview_settlement(&j), Error::StalePolicy as u32);
+
+    // An intent may only name a grant that can settle it, even when the owner opens it.
+    with_actions(&f, 1, ACT_OPEN | ACT_RESERVE);
+    assert_eq!(open(&f, 5, &f.vendor_a, 5, Some(1)), Err(Error::ActionNotAllowed));
+    assert_eq!(delegate_open(&f, 6, &f.cloud, &f.vendor_a, 5, 1), Err(Error::ActionNotAllowed));
+}
+
+#[test]
+fn direct_payments_need_pay_and_grants_need_known_flags() {
+    let f = setup();
+    with_actions(&f, 2, ACT_OPEN | ACT_RESERVE | ACT_SETTLE);
+    assert_eq!(pay(&f, 2, &f.vendor_b, 1), Err(Error::ActionNotAllowed));
+    assert_eq!(f.acct.preview_payment(&2, &f.acct.get_grant(&2).unwrap().grant.revision, &f.acct.get_policy().revision, &1, &f.vendor_b, &1, &(T0 + 600)), Error::ActionNotAllowed as u32);
+    with_actions(&f, 2, ACT_PAY);
+    assert_eq!(pay(&f, 2, &f.vendor_b, 1), Ok(()));
+
+    let g = f.acct.get_grant(&2).unwrap().grant;
+    for bad in [0u32, ACT_ALL + 1, 1 << 31] {
+        let mut t = g.terms.clone();
+        t.actions = bad;
+        fails(f.acct.try_update_grant(&2, &g.revision, &t), Error::InvalidPolicy);
+    }
+    let mut t = terms(&f.env, 1, 2, None, T0 + DAY, &[&f.vendor_b]);
+    t.actions = 0;
+    fails(f.acct.try_create_grant(&Address::generate(&f.env), &PERIOD, &T0, &t), Error::InvalidPolicy);
+    assert_eq!(ACT_ALL, ACT_PAY | ACT_OPEN | ACT_RESERVE | ACT_SETTLE);
 }

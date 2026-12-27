@@ -144,7 +144,7 @@ function IntentCard({ i, grants, known, busy, act, step, base, sign, explorer }:
   });
 
   return (
-    <article className="panel flex flex-col overflow-hidden bg-surface">
+    <article id={`intent-${i.id}`} className="panel flex scroll-mt-24 flex-col overflow-hidden bg-surface">
       <div className="flex items-start justify-between gap-3 border-b-[1.5px] border-ink p-5">
         <div className="min-w-0">
           <p className="num text-4xl">{i.amount}<span className="ml-1.5 text-lg">USDC</span></p>

@@ -33,7 +33,8 @@ const u32 = (v: number) => nativeToScVal(v, { type: "u32" });
 const bytes32 = () => xdr.ScVal.scvBytes(randomBytes(32));
 const none = () => xdr.ScVal.scvVoid();
 const terms = (per: bigint, cap: bigint, until: bigint, recipients: string[]) => xdr.ScVal.scvMap([
-  // Struct fields in the contract's (alphabetical) order.
+  // Struct fields in the contract's (alphabetical) order. Action bits: direct payments only.
+  new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("actions"), val: nativeToScVal(1, { type: "u32" }) }),
   new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("lifetime_cap"), val: none() }),
   new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("max_per_payment"), val: i128(per) }),
   new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("period_cap"), val: i128(cap) }),

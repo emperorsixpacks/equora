@@ -35,6 +35,8 @@ const u32 = (v: number) => nativeToScVal(v, { type: "u32" });
 const bytes32 = (b: Buffer = randomBytes(32)) => xdr.ScVal.scvBytes(b);
 const none = () => xdr.ScVal.scvVoid();
 const terms = (per: bigint, cap: bigint, until: bigint, recipients: string[]) => xdr.ScVal.scvMap([
+  // Grant action bits (every delegate action: pay, open, reserve, settle).
+  new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("actions"), val: nativeToScVal(15, { type: "u32" }) }),
   new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("lifetime_cap"), val: none() }),
   new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("max_per_payment"), val: i128(per) }),
   new xdr.ScMapEntry({ key: xdr.ScVal.scvSymbol("period_cap"), val: i128(cap) }),

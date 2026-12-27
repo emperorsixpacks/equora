@@ -1,41 +1,41 @@
 {
-  "observedAt": "2026-12-27T06:27:51.884Z",
+  "observedAt": "2026-12-27T21:28:18.973Z",
   "network": "stellar-testnet",
-  "contract": "CANWWUVJFPSA4OAUIRJVA7BIEEMGAAFQ7ZJ5XDWVKWIMTC2Q76DHXTRF",
-  "wasmSha256": "bb330ef35fad5588646a423e58060fcd752024a033d67d3a7731ab5c6efedac9",
+  "contract": "CBTCE3LTEILU3PPDMFGLMXUS5WG6UXO6AYWDMLCWTP2SORRVQMSV4QA4",
+  "wasmSha256": "3d971fb857df296d754b72f1389c034745a5b561ae76cf818154dc78d5fe4ec9",
   "owner": "GDDO3UCAX5XUGOAQIZFPG4C3UYIY4WN42J3D6ZYGHUOQ2LBKFMMOCYGT",
   "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
-  "delegate": "GD2RXHEX4KU7T7J73D24SC4EO5KOBEMDA2CV4CRU6CCWMED336K7JBLI",
-  "vendor": "GAZGQHMFNIKIJ344IPSQJOBBIXU4GJW52YYA4YGRL5KBQSDHPAGERGSC",
-  "releaser": "GB2Y6YWZ4UEGENQ3YKE5EK6C2ZDSDNEM4P5HISPOS23YV7BPOW2SF4UP",
+  "delegate": "GBROXVMKBNL43WYWWCKM64LYQRKCV2JXTGOGIPJPRECQ2T4ZS5CUDYSF",
+  "vendor": "GDFNXN7Y53MH7SZDYCD5B2WSJGVOZLDYBBMG2UZZU5KPQ5K3Y6F55IK7",
+  "releaser": "GDWIMCY2VMMPQUZJRCPYPBFYEQTYUWKJQ2TCL54HJ2ISXI3FM7IR47SL",
   "intent": {
     "id": "1",
-    "digest": "2a320c1691e22cc6c47e4b0aa17bb891e68650e6c314d27ea2f9e8db9c46f7a4",
+    "digest": "ceb0585fb9527b910026ea72e36c3dbc225b53d24da5c8b5a7718f7e5592c825",
     "terms": {
-      "account": "CANWWUVJFPSA4OAUIRJVA7BIEEMGAAFQ7ZJ5XDWVKWIMTC2Q76DHXTRF",
-      "recipient": "GAZGQHMFNIKIJ344IPSQJOBBIXU4GJW52YYA4YGRL5KBQSDHPAGERGSC",
+      "account": "CBTCE3LTEILU3PPDMFGLMXUS5WG6UXO6AYWDMLCWTP2SORRVQMSV4QA4",
+      "recipient": "GDFNXN7Y53MH7SZDYCD5B2WSJGVOZLDYBBMG2UZZU5KPQ5K3Y6F55IK7",
       "amount": "50000000",
       "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
       "purpose": "invoice INV-2048",
-      "expiresAt": "1798356402"
+      "expiresAt": "1798410410"
     }
   },
   "steps": [
     {
       "step": "vendor trustline",
-      "tx": "6e8259813a3748e47ad49893d51dbc288d116af7f37330978be9a360c847ba9d"
+      "tx": "7cb1abf1c3f24a4fecb8a51dacaf09e47336cd1bc35ccf0df23ad13b9a41892d"
     },
     {
       "step": "buy 7 testnet USDC with XLM",
-      "tx": "f7af09a0adc7fbd696685be0420986943d6d1de5c9942f4bec025fa62a95227e"
+      "tx": "0df88257bd0d0486394ae67e245ee6b16d0af887d3df9a2a5d0d43fc5055dd41"
     },
     {
       "step": "upload wasm",
-      "tx": "a4247f1f83c28cfac044a82701a7d5f908eac9b285e441104cf6e229eb8b6df0"
+      "tx": "6aa74d192e96ca762205a88b0335739a963e3d94675b9dda16c7ca3159a25a88"
     },
     {
       "step": "deploy credit account (owner signs)",
-      "tx": "7abf494d976a6740724352154553b51277941058c93c4de790c8b8c384c664ad"
+      "tx": "bdcd1a3d5a7e070655f810527dac92d157fc0a6720a234821661b4f20ac88880"
     },
     {
       "step": "check",
@@ -43,15 +43,15 @@
     },
     {
       "step": "owner deposits 3 USDC of cash",
-      "tx": "8f19b259349ce8ab835afe95db83ba42eeb460150fef40b2dfd573ab1baf97d0"
+      "tx": "65b877ff883bd3fa5f258ee6d01ed05847b507eb63b74a95a3b23fac8a4fb56f"
     },
     {
       "step": "grant 1: Vendor Payments",
-      "tx": "99d58339f98bfd873c542fabe77495028034743d88b051f7fd0638e7d5b925a0"
+      "tx": "7d7af7056d7b6a6460338995ba73cbec9d44c50220e512d78bb556b08d3a9462"
     },
     {
       "step": "owner opens a 5 USDC intent to the vendor under grant 1",
-      "tx": "7ef81282572493cdf100e0e739b3ba6158d534cafec9e0e50d60a0e6fbdb541a"
+      "tx": "9ce6d27dcea6a134af376da4acdc39b3f92f1ec15799a33b26922e2e03ac21c3"
     },
     {
       "step": "check",
@@ -59,7 +59,7 @@
     },
     {
       "step": "owner reserves 2 USDC of cash for it",
-      "tx": "e71d94c878ff472e9552c852a6173c21a8bf3876a4b17c2bbe0ddf5d0a17fa4e"
+      "tx": "25e20c64d346614a4fa7178ea039ee04b3907038fa109e51ce5878900b32d46f"
     },
     {
       "step": "check",
@@ -75,7 +75,7 @@
     },
     {
       "step": "owner deposits the missing 3 USDC into the intent",
-      "tx": "d022bc6dd99201f006e4717ccdce67173467455d4147160338887e15153721f4"
+      "tx": "bed82526dc0bb907d9850680158c8512b681fcd7f95a0962e200dc472cd836a2"
     },
     {
       "step": "check",
@@ -87,7 +87,7 @@
     },
     {
       "step": "delegate settles the intent (delegate signs, no owner signature)",
-      "tx": "fbf8b2265e13ffb5a816825be7912494c76e0d9b40429ccc529af2cfe43c7279"
+      "tx": "10f2eedea5c16455755d36f2e62550626671745412dde2f41d09b26ea6f88625"
     },
     {
       "step": "check",
@@ -103,11 +103,11 @@
     },
     {
       "step": "owner opens a 1 USDC intent under grant 1",
-      "tx": "d3ed8e5acff0542afa38b486a836d6cfb953d495830d1d437da56b433c38285e"
+      "tx": "84c9efaf5d31a73a1fb1fe181387d98103118de93a114b5b124fa70b430b8ab3"
     },
     {
       "step": "owner reserves 1 USDC for it",
-      "tx": "3c15c4fbcfb0ef1cbbc27a5cdb81d6ba2b536a1866cfc40b3ca9d64f60242bc1"
+      "tx": "8f8cbeef506d35091ea2e370e2c0910bb3287b63076fddacb287ae4eefd1aec4"
     },
     {
       "step": "release while the intent can still settle",
@@ -115,7 +115,7 @@
     },
     {
       "step": "owner revokes grant 1",
-      "tx": "6a71f57b5995aa6074d5e9e1a83f02543decdaebb214ebd2a74818587b5d865f"
+      "tx": "e772ce0186ac03a9478c4890009e4ea7f368ea0efba304c3c1ad196cf65f8238"
     },
     {
       "step": "delegate settles after revocation",
@@ -123,7 +123,7 @@
     },
     {
       "step": "a third party releases the revoked intent",
-      "tx": "8ed685579d3c66b9a706b8176fe6762196234861309d0326c867d7c300a8f68a"
+      "tx": "3f2a23a0144acea6803bc2ade29be1baa08fb046acb98d48238a20cceb23480d"
     },
     {
       "step": "check",
@@ -131,15 +131,15 @@
     },
     {
       "step": "owner opens an owner-only 0.5 USDC intent",
-      "tx": "1a435625de07beaff7094b7c236c294d603793cebafc3d5cb211f4acb9ffaf7b"
+      "tx": "2e584f0e8c7210b77bec3a8756bd23ae63a8136ab390f08b2fe3218f8e0a4d0e"
     },
     {
       "step": "owner reserves 0.5 USDC for it",
-      "tx": "9adf27403afb6e60cfbd4718fb2747ab94f7eb004522ad07399a3d27219903e5"
+      "tx": "20f6077d20c7fed1c582591030f84da36f00adf9211a7a4e2c8cd1787c843d19"
     },
     {
       "step": "owner cancels it",
-      "tx": "21ca6ae04b98f671420280e14e26093cbf4579d44c2422e4b7811e4982c4c75e"
+      "tx": "91d89bcee188ff7b8a0e7a1398a0e44eb81e198e0de3f59d85a364e28000e736"
     },
     {
       "step": "check",
@@ -151,7 +151,7 @@
     },
     {
       "step": "owner withdraws the rest",
-      "tx": "7f1ad90626dd424c3ce67543d26fb10d1a08c733bfd25d301e57d3dc29283d41"
+      "tx": "015c7863c4d855e1ad8b4cc1240b768fe36891f3753d0fecd39fe604ca1e89a6"
     },
     {
       "step": "check",
