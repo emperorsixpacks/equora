@@ -7,7 +7,7 @@ use soroban_sdk::{
     vec, Address, BytesN, Env, IntoVal, InvokeError, Val, Vec,
 };
 
-use crate::{CreditAccount, CreditAccountClient, Error, GrantStatus, GrantTerms, MAX_ACTIVE_GRANTS, MAX_RECIPIENTS};
+use crate::{CreditAccount, CreditAccountClient, Error, GrantStatus, GrantTerms, IntentState, MAX_ACTIVE_GRANTS, MAX_RECIPIENTS};
 
 const DAY: u64 = 86_400;
 const PERIOD: u64 = 30 * DAY;
@@ -358,6 +358,228 @@ fn preview_matches_payment() {
     assert_eq!(f.acct.preview_payment(&1, &1, &1, &2, &f.vendor_a, &5, &(T0 + 600)), Error::StaleSequence as u32);
     // Previewing changes nothing.
     assert_eq!((spent(&f, 1), f.acct.get_grant(&1).unwrap().next_sequence), (0, 1));
+}
+
+// ----- Liquidity intents -----
+
+/// The owner opens an intent for `target` to `to` under `grant` (or owner-only), due in 10 minutes.
+fn open(f: &Fixture, n: u8, to: &Address, target: i128, grant: Option<u32>) -> Result<u64, Error> {
+    let rev = grant.map(|g| f.acct.get_grant(&g).unwrap().grant.revision).unwrap_or(0);
+    let expires = f.env.ledger().timestamp() + 600;
+    match f.acct.try_open_intent(&f.owner, &id(&f.env, 100 + n), to, &target, &expires, &grant, &rev, &f.acct.get_policy().revision) {
+        Ok(Ok(i)) => Ok(i),
+        Err(Ok(e)) => Err(Error::try_from(e).unwrap()),
+        other => panic!("unexpected {other:?}"),
+    }
+}
+
+fn state(f: &Fixture, intent: u64) -> (IntentState, i128) {
+    let i = f.acct.get_intent(&intent).unwrap().intent;
+    (i.state, i.reserved)
+}
+
+#[test]
+fn demo_two_reserved_three_deposited_then_the_delegate_settles_once() {
+    let f = setup();
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    // Opening commits the whole target against the budgets but moves no cash.
+    let g = f.acct.get_grant(&1).unwrap();
+    assert_eq!((g.window_spent, g.window_committed, f.acct.get_account().window_committed), (0, 5, 5));
+    f.acct.reserve_cash(&f.owner, &i, &2, &id(&f.env, 7));
+    assert_eq!(f.acct.preview_settlement(&i), Error::NotFullyFunded as u32);
+    fails(f.acct.try_settle_intent(&f.cloud, &i), Error::NotFullyFunded);
+    assert_eq!((state(&f, i), f.token.balance(&f.vendor_a)), ((IntentState::Open, 2), 0));
+
+    f.acct.deposit_for_intent(&i, &3, &id(&f.env, 8));
+    assert_eq!((f.token.balance(&f.owner), f.acct.get_balance(), f.acct.get_account().reserved), (897, 103, 5));
+    assert_eq!(f.acct.preview_settlement(&i), 0);
+
+    // The delegate's own signature is the only one asked for.
+    only(&f, &f.cloud, "settle_intent", (f.cloud.clone(), i).into_val(&f.env));
+    f.acct.settle_intent(&f.cloud, &i);
+    assert!(!f.env.events().all().events().is_empty(), "settlement must emit a receipt event");
+    assert_eq!((f.token.balance(&f.vendor_a), f.acct.get_balance(), f.acct.get_account().reserved), (5, 98, 0));
+    assert_eq!(state(&f, i), (IntentState::Settled, 0));
+    let g = f.acct.get_grant(&1).unwrap();
+    assert_eq!((g.window_spent, g.window_committed, g.lifetime_spent, g.lifetime_committed), (5, 0, 5, 0));
+    let a = f.acct.get_account();
+    assert_eq!((a.window_spent, a.window_committed, a.active_intents), (5, 0, 0));
+
+    // Replay: the intent is closed, nothing moves.
+    f.env.mock_all_auths();
+    fails(f.acct.try_settle_intent(&f.cloud, &i), Error::IntentClosed);
+    fails(f.acct.try_cancel_intent(&i), Error::IntentClosed);
+    assert_eq!((f.token.balance(&f.vendor_a), f.acct.get_balance()), (5, 98));
+}
+
+#[test]
+fn a_digest_opens_one_intent_only() {
+    let f = setup();
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    assert_eq!(f.acct.intent_by_digest(&id(&f.env, 101)), Some(i));
+    assert_eq!(open(&f, 1, &f.vendor_a, 1, Some(1)), Err(Error::DuplicateIntent));
+    assert_eq!(f.acct.get_account().next_intent_id, 2);
+}
+
+#[test]
+fn reserved_cash_belongs_to_one_intent() {
+    let f = setup();
+    f.acct.owner_withdraw(&90);
+    let a = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    let b = open(&f, 2, &f.vendor_a, 5, Some(1)).unwrap();
+    let c = open(&f, 3, &f.vendor_b, 1, None).unwrap();
+    fails(f.acct.try_reserve_cash(&f.owner, &a, &6, &id(&f.env, 7)), Error::OverReserve);
+    f.acct.reserve_cash(&f.owner, &a, &5, &id(&f.env, 7));
+    f.acct.reserve_cash(&f.owner, &b, &5, &id(&f.env, 7));
+    // All 10 is held: a third intent, the owner's withdrawal and an owner payment all find no free cash.
+    fails(f.acct.try_reserve_cash(&f.owner, &c, &1, &id(&f.env, 7)), Error::InsufficientFreeCash);
+    fails(f.acct.try_owner_withdraw(&1), Error::InsufficientFreeCash);
+    fails(f.acct.try_owner_pay(&f.vendor_b, &1, &id(&f.env, 9)), Error::InsufficientFreeCash);
+    fails(f.acct.try_owner_withdraw(&11), Error::InsufficientFunds);
+    // Cancelling returns the reservation and the commitment.
+    f.acct.cancel_intent(&a);
+    assert_eq!(state(&f, a), (IntentState::Canceled, 0));
+    assert_eq!((f.acct.get_account().reserved, f.acct.get_grant(&1).unwrap().window_committed), (5, 5));
+    f.acct.owner_withdraw(&5);
+    assert_eq!(f.acct.get_balance(), 5);
+}
+
+#[test]
+fn delegates_cannot_spend_or_reserve_held_cash_or_the_floor() {
+    let f = setup();
+    f.acct.owner_withdraw(&90);
+    assert_eq!(pay(&f, 1, &f.vendor_a, 1), Ok(()));
+    // 9 left, floor 5: the delegate may reserve 4 for its own intent, not 5.
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    fails(f.acct.try_reserve_cash(&f.cloud, &i, &5, &id(&f.env, 7)), Error::InsufficientFreeCash);
+    f.acct.reserve_cash(&f.cloud, &i, &4, &id(&f.env, 7));
+    // Another grant's delegate cannot reserve for it, and the held 4 is out of reach of payments.
+    fails(f.acct.try_reserve_cash(&f.research, &i, &1, &id(&f.env, 7)), Error::Unauthorized);
+    assert_eq!(pay(&f, 2, &f.vendor_b, 1), Err(Error::ProtectedBalance));
+    assert_eq!(f.acct.get_account().spendable, 0);
+    // Topped up by the owner, it settles and leaves exactly the floor.
+    f.acct.reserve_cash(&f.owner, &i, &1, &id(&f.env, 7));
+    fails(f.acct.try_settle_intent(&f.cloud, &i), Error::ProtectedBalance);
+    f.acct.deposit(&f.owner, &1, &id(&f.env, 9));
+    f.acct.settle_intent(&f.cloud, &i);
+    assert_eq!((f.acct.get_balance(), f.token.balance(&f.vendor_a)), (5, 6));
+}
+
+#[test]
+fn commitments_count_against_every_cap() {
+    let f = setup();
+    for n in 1..=4 {
+        open(&f, n, &f.vendor_a, 5, Some(1)).unwrap();
+    }
+    // Grant 1 has committed its 20 for the window: no fifth intent, no direct payment either.
+    assert_eq!(open(&f, 5, &f.vendor_a, 1, Some(1)), Err(Error::PeriodLimit));
+    assert_eq!(pay(&f, 1, &f.vendor_a, 1), Err(Error::PeriodLimit));
+    // The account cap is 25, so grant 2 has 5 left of it.
+    assert_eq!(pay(&f, 2, &f.vendor_b, 2), Ok(()));
+    open(&f, 6, &f.vendor_b, 2, Some(2)).unwrap();
+    assert_eq!(open(&f, 7, &f.vendor_b, 2, Some(2)), Err(Error::AccountPeriodLimit));
+    assert_eq!(open(&f, 8, &f.vendor_a, 6, Some(1)), Err(Error::PerPaymentLimit));
+    assert_eq!(open(&f, 9, &f.vendor_b, 1, Some(1)), Err(Error::RecipientNotAllowed));
+    f.acct.cancel_intent(&1);
+    assert_eq!(pay(&f, 1, &f.vendor_a, 1), Ok(()));
+}
+
+#[test]
+fn revoking_the_grant_stops_settlement_and_frees_the_cash() {
+    let f = setup();
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    f.acct.reserve_cash(&f.owner, &i, &5, &id(&f.env, 7));
+    fails(f.acct.try_release_intent(&i), Error::NotReleasable);
+    f.acct.revoke_grant(&1, &1);
+    assert_eq!(f.acct.preview_settlement(&i), Error::GrantRevoked as u32);
+    fails(f.acct.try_settle_intent(&f.cloud, &i), Error::GrantRevoked);
+    // Anyone may release it, with no signature at all.
+    f.env.mock_auths(&[]);
+    f.acct.release_intent(&i);
+    assert_eq!(state(&f, i), (IntentState::Released, 0));
+    assert_eq!((f.acct.get_account().reserved, f.acct.get_balance(), f.token.balance(&f.vendor_a)), (0, 100, 0));
+}
+
+#[test]
+fn any_policy_change_makes_open_delegated_intents_stale() {
+    let f = setup();
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    let mine = open(&f, 2, &f.vendor_b, 5, None).unwrap();
+    f.acct.reserve_cash(&f.owner, &i, &5, &id(&f.env, 7));
+    f.acct.reserve_cash(&f.owner, &mine, &5, &id(&f.env, 7));
+    f.acct.set_account_policy(&1, &false, &5, &Some(25));
+    fails(f.acct.try_settle_intent(&f.cloud, &i), Error::StalePolicy);
+    f.acct.release_intent(&i);
+    assert_eq!(f.acct.get_account().window_committed, 0);
+    // An owner-only intent follows the owner, not the policy.
+    fails(f.acct.try_release_intent(&mine), Error::NotReleasable);
+    f.acct.settle_intent(&f.owner, &mine);
+    assert_eq!(f.token.balance(&f.vendor_b), 5);
+}
+
+#[test]
+fn only_the_intents_settler_may_settle_it() {
+    let f = setup();
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    let mine = open(&f, 2, &f.vendor_b, 2, None).unwrap();
+    f.acct.reserve_cash(&f.owner, &i, &5, &id(&f.env, 7));
+    f.acct.reserve_cash(&f.owner, &mine, &2, &id(&f.env, 7));
+    fails(f.acct.try_settle_intent(&f.research, &i), Error::Unauthorized);
+    fails(f.acct.try_settle_intent(&f.owner, &i), Error::Unauthorized);
+    fails(f.acct.try_settle_intent(&f.cloud, &mine), Error::Unauthorized);
+    // Without the settler's signature the call does not run.
+    only(&f, &f.research, "settle_intent", (f.cloud.clone(), i).into_val(&f.env));
+    assert!(f.acct.try_settle_intent(&f.cloud, &i).is_err());
+    // A delegate may not open an owner-only intent or one under another grant.
+    f.env.mock_all_auths();
+    let rev = f.acct.get_policy().revision;
+    fails(f.acct.try_open_intent(&f.cloud, &id(&f.env, 50), &f.vendor_a, &1, &(T0 + 600), &None, &0, &rev), Error::Unauthorized);
+    fails(f.acct.try_open_intent(&f.cloud, &id(&f.env, 51), &f.vendor_b, &1, &(T0 + 600), &Some(2), &1, &rev), Error::Unauthorized);
+    assert_eq!((state(&f, i), state(&f, mine)), ((IntentState::Open, 5), (IntentState::Open, 2)));
+}
+
+#[test]
+fn intents_expire_inside_the_windows_and_release_after() {
+    let f = setup();
+    let rev = f.acct.get_policy().revision;
+    fails(f.acct.try_open_intent(&f.owner, &id(&f.env, 50), &f.vendor_a, &5, &(T0 + PERIOD + 1), &Some(1), &1, &rev), Error::ExpiryTooLate);
+    fails(f.acct.try_open_intent(&f.owner, &id(&f.env, 51), &f.vendor_a, &5, &T0, &Some(1), &1, &rev), Error::IntentExpired);
+    fails(f.acct.try_open_intent(&f.owner, &id(&f.env, 52), &f.owner, &5, &(T0 + 600), &None, &0, &rev), Error::InvalidPolicy);
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    f.acct.reserve_cash(&f.owner, &i, &3, &id(&f.env, 7));
+    f.env.ledger().set_timestamp(T0 + 600);
+    fails(f.acct.try_reserve_cash(&f.owner, &i, &2, &id(&f.env, 7)), Error::IntentExpired);
+    fails(f.acct.try_deposit_for_intent(&i, &2, &id(&f.env, 7)), Error::IntentExpired);
+    fails(f.acct.try_settle_intent(&f.cloud, &i), Error::IntentExpired);
+    f.acct.release_intent(&i);
+    assert_eq!(state(&f, i), (IntentState::Released, 0));
+    assert_eq!((f.acct.get_account().reserved, f.acct.get_grant(&1).unwrap().window_committed, f.token.balance(&f.owner)), (0, 0, 900));
+}
+
+#[test]
+fn failed_settlement_transfer_leaves_the_intent_funded() {
+    let f = setup();
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    f.acct.reserve_cash(&f.owner, &i, &5, &id(&f.env, 7));
+    f.sac.set_authorized(&f.vendor_a, &false);
+    assert!(f.acct.try_settle_intent(&f.cloud, &i).is_err());
+    assert_eq!(state(&f, i), (IntentState::Open, 5));
+    let g = f.acct.get_grant(&1).unwrap();
+    assert_eq!((g.window_spent, g.window_committed, f.acct.get_account().reserved, f.acct.get_balance()), (0, 5, 5, 100));
+    f.sac.set_authorized(&f.vendor_a, &true);
+    f.acct.settle_intent(&f.cloud, &i);
+    assert_eq!(f.token.balance(&f.vendor_a), 5);
+}
+
+#[test]
+fn deposit_is_refused_before_any_token_moves() {
+    let f = setup();
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    fails(f.acct.try_deposit_for_intent(&i, &6, &id(&f.env, 7)), Error::OverReserve);
+    fails(f.acct.try_deposit_for_intent(&99, &1, &id(&f.env, 7)), Error::IntentNotFound);
+    f.acct.cancel_intent(&i);
+    fails(f.acct.try_deposit_for_intent(&i, &1, &id(&f.env, 7)), Error::IntentClosed);
+    assert_eq!((f.token.balance(&f.owner), f.acct.get_balance()), (900, 100));
 }
 
 proptest! {

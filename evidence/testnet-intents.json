@@ -1,0 +1,161 @@
+{
+  "observedAt": "2026-12-27T06:27:51.884Z",
+  "network": "stellar-testnet",
+  "contract": "CANWWUVJFPSA4OAUIRJVA7BIEEMGAAFQ7ZJ5XDWVKWIMTC2Q76DHXTRF",
+  "wasmSha256": "bb330ef35fad5588646a423e58060fcd752024a033d67d3a7731ab5c6efedac9",
+  "owner": "GDDO3UCAX5XUGOAQIZFPG4C3UYIY4WN42J3D6ZYGHUOQ2LBKFMMOCYGT",
+  "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+  "delegate": "GD2RXHEX4KU7T7J73D24SC4EO5KOBEMDA2CV4CRU6CCWMED336K7JBLI",
+  "vendor": "GAZGQHMFNIKIJ344IPSQJOBBIXU4GJW52YYA4YGRL5KBQSDHPAGERGSC",
+  "releaser": "GB2Y6YWZ4UEGENQ3YKE5EK6C2ZDSDNEM4P5HISPOS23YV7BPOW2SF4UP",
+  "intent": {
+    "id": "1",
+    "digest": "2a320c1691e22cc6c47e4b0aa17bb891e68650e6c314d27ea2f9e8db9c46f7a4",
+    "terms": {
+      "account": "CANWWUVJFPSA4OAUIRJVA7BIEEMGAAFQ7ZJ5XDWVKWIMTC2Q76DHXTRF",
+      "recipient": "GAZGQHMFNIKIJ344IPSQJOBBIXU4GJW52YYA4YGRL5KBQSDHPAGERGSC",
+      "amount": "50000000",
+      "token": "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA",
+      "purpose": "invoice INV-2048",
+      "expiresAt": "1798356402"
+    }
+  },
+  "steps": [
+    {
+      "step": "vendor trustline",
+      "tx": "6e8259813a3748e47ad49893d51dbc288d116af7f37330978be9a360c847ba9d"
+    },
+    {
+      "step": "buy 7 testnet USDC with XLM",
+      "tx": "f7af09a0adc7fbd696685be0420986943d6d1de5c9942f4bec025fa62a95227e"
+    },
+    {
+      "step": "upload wasm",
+      "tx": "a4247f1f83c28cfac044a82701a7d5f908eac9b285e441104cf6e229eb8b6df0"
+    },
+    {
+      "step": "deploy credit account (owner signs)",
+      "tx": "7abf494d976a6740724352154553b51277941058c93c4de790c8b8c384c664ad"
+    },
+    {
+      "step": "check",
+      "check": "deployed code matches the local build"
+    },
+    {
+      "step": "owner deposits 3 USDC of cash",
+      "tx": "8f19b259349ce8ab835afe95db83ba42eeb460150fef40b2dfd573ab1baf97d0"
+    },
+    {
+      "step": "grant 1: Vendor Payments",
+      "tx": "99d58339f98bfd873c542fabe77495028034743d88b051f7fd0638e7d5b925a0"
+    },
+    {
+      "step": "owner opens a 5 USDC intent to the vendor under grant 1",
+      "tx": "7ef81282572493cdf100e0e739b3ba6158d534cafec9e0e50d60a0e6fbdb541a"
+    },
+    {
+      "step": "check",
+      "check": "digest maps to the intent"
+    },
+    {
+      "step": "owner reserves 2 USDC of cash for it",
+      "tx": "e71d94c878ff472e9552c852a6173c21a8bf3876a4b17c2bbe0ddf5d0a17fa4e"
+    },
+    {
+      "step": "check",
+      "check": "intent shows 3 USDC missing (NOT_FULLY_FUNDED)"
+    },
+    {
+      "step": "delegate settles while 3 USDC is missing",
+      "refusedWith": "NOT_FULLY_FUNDED"
+    },
+    {
+      "step": "owner withdraws all cash, including the reserved 2",
+      "refusedWith": "INSUFFICIENT_FREE_CASH"
+    },
+    {
+      "step": "owner deposits the missing 3 USDC into the intent",
+      "tx": "d022bc6dd99201f006e4717ccdce67173467455d4147160338887e15153721f4"
+    },
+    {
+      "step": "check",
+      "check": "intent FUNDED: 5 of 5 reserved, nothing blocks settlement"
+    },
+    {
+      "step": "a stranger settles the funded intent",
+      "refusedWith": "UNAUTHORIZED"
+    },
+    {
+      "step": "delegate settles the intent (delegate signs, no owner signature)",
+      "tx": "fbf8b2265e13ffb5a816825be7912494c76e0d9b40429ccc529af2cfe43c7279"
+    },
+    {
+      "step": "check",
+      "check": "vendor received exactly 5 USDC"
+    },
+    {
+      "step": "check",
+      "check": "intent is Settled"
+    },
+    {
+      "step": "delegate replays the settlement",
+      "refusedWith": "INTENT_CLOSED"
+    },
+    {
+      "step": "owner opens a 1 USDC intent under grant 1",
+      "tx": "d3ed8e5acff0542afa38b486a836d6cfb953d495830d1d437da56b433c38285e"
+    },
+    {
+      "step": "owner reserves 1 USDC for it",
+      "tx": "3c15c4fbcfb0ef1cbbc27a5cdb81d6ba2b536a1866cfc40b3ca9d64f60242bc1"
+    },
+    {
+      "step": "release while the intent can still settle",
+      "refusedWith": "NOT_RELEASABLE"
+    },
+    {
+      "step": "owner revokes grant 1",
+      "tx": "6a71f57b5995aa6074d5e9e1a83f02543decdaebb214ebd2a74818587b5d865f"
+    },
+    {
+      "step": "delegate settles after revocation",
+      "refusedWith": "GRANT_REVOKED"
+    },
+    {
+      "step": "a third party releases the revoked intent",
+      "tx": "8ed685579d3c66b9a706b8176fe6762196234861309d0326c867d7c300a8f68a"
+    },
+    {
+      "step": "check",
+      "check": "revoked intent Released, its 1 USDC free again"
+    },
+    {
+      "step": "owner opens an owner-only 0.5 USDC intent",
+      "tx": "1a435625de07beaff7094b7c236c294d603793cebafc3d5cb211f4acb9ffaf7b"
+    },
+    {
+      "step": "owner reserves 0.5 USDC for it",
+      "tx": "9adf27403afb6e60cfbd4718fb2747ab94f7eb004522ad07399a3d27219903e5"
+    },
+    {
+      "step": "owner cancels it",
+      "tx": "21ca6ae04b98f671420280e14e26093cbf4579d44c2422e4b7811e4982c4c75e"
+    },
+    {
+      "step": "check",
+      "check": "owner-only intent Canceled, reservation returned"
+    },
+    {
+      "step": "check",
+      "check": "nothing reserved; 1 USDC left (3 + 3 - 5)"
+    },
+    {
+      "step": "owner withdraws the rest",
+      "tx": "7f1ad90626dd424c3ce67543d26fb10d1a08c733bfd25d301e57d3dc29283d41"
+    },
+    {
+      "step": "check",
+      "check": "account emptied by the owner"
+    }
+  ]
+}
