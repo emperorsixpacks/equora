@@ -138,15 +138,24 @@ agent settles on its next run. It never borrows, sells, repays or withdraws, and
 owner's own signature. Each run holds a lease with a fence, so two clocks cannot act twice; every action is
 journaled with its transaction, and a daily report separates actual balances from plans.
 
-The clock is `POST /api/agent/tick`, called by the monitor worker with `AGENT_TICK_SECRET`. Stopping the agent
-in the app stops new actions; revoking the grant on chain stops the key itself.
+The clock is `POST /api/agent/tick`, called by the monitor worker with `AGENT_TICK_SECRET`. The same worker runs
+a contract-event index: it reads each account's events from Stellar RPC since its checkpoint, records steps signed
+outside the app as receipts, and wakes the agent when an intent is funded, settled or closed or a grant changes.
+The console shows the agent as degraded, with the reason, when its clock stops, a run fails or is interrupted,
+Stellar cannot be read, the account is paused or no live grant can settle. Alerts (a shortfall, a blocked
+payment, a grant ending before a bill is due, a failed run) are stored once per subject and resolve themselves
+when the condition clears. Stopping the agent in the app stops new actions; **Pause on chain** stops every
+agent key at the contract; revoking the grant stops that key for good. The agent's run never calls the model:
+if Groq is down, opening, reserving, approvals and settlement go on.
 
 ### 8. An assistant with typed tools
 
-The owner can ask an assistant (Groq, `openai/gpt-oss-120b`) about their treasury. It works through eleven typed
+The owner can ask an assistant (Groq, `openai/gpt-oss-120b`) about their treasury. It works through eighteen typed
 tools: `get_accounts`, `get_grant`, `preview_payment`, `create_payment_request`, `get_payment_status`,
 `compare_funding_routes`, `get_position_risk`, `get_liquidity_intents`, `draft_liquidity_intent`,
-`quote_funding_plan` and `settle_intent`. It can draft a payment or an intent, but the owner opens and funds
+`quote_funding_plan` and `settle_intent`, and for the treasury agent `get_mandate`, `list_due_obligations`,
+`get_treasury_snapshot`, `list_agent_alerts`, `list_agent_approvals`, `get_agent_activity` and `queue_agent_run`
+(which only asks the agent to run on its next tick, within its signed policy). It can draft a payment or an intent, but the owner opens and funds
 every intent with their own signature. It can settle an intent only when the contract shows it fully funded,
 and only through that intent's grant. It sees IDs, never addresses or keys, and at most one money action runs
 per message.
@@ -234,6 +243,7 @@ record to [`evidence/`](evidence). Links go to Stellar Expert.
 | **Intents, HTTP API:** the same flow signed in with both wallets, with every live route quoted and excluded routes explained | `pnpm test:intent-api` | [testnet-intent-api.json](evidence/testnet-intent-api.json), settle [`bf6b…0c13`](https://stellar.expert/explorer/testnet/tx/bf6b17958fc8c4bd0720ec75c3bcf58159a33d95b7c2f9fc88cf9016b0e30c13) |
 | **Intents, assistant:** drafted, planned and settled from plain-language requests; injection attempt moves nothing | `pnpm test:intent-agent` | [testnet-intent-agent.json](evidence/testnet-intent-agent.json), settle [`3875…a08d`](https://stellar.expert/explorer/testnet/tx/38757a2237f54d22dc3c0f25b971c43bc4ddc2848645a718aec582f962caa08d) |
 | **Treasury agent, no chat:** owner signs a policy and a 5 USDC bill; on the clock alone the agent opens it, reserves the 2 free USDC and asks for 3; the owner deposits 3 and the agent settles exactly 5. Parallel triggers, a web app restart and later ticks double nothing; after a revoke the next bill is blocked | `pnpm test:agent-autonomous 1`, restart, `… 2` | [testnet-agent-autonomous.json](evidence/testnet-agent-autonomous.json), open [`d4f1…d691`](https://stellar.expert/explorer/testnet/tx/d4f1e4c274ca46764d7bda6665db868460668a93c96c86a24ba05e6b8a22d691), reserve [`51c7…c0bb`](https://stellar.expert/explorer/testnet/tx/51c78fbcd3ae56b9a099f4da6b21897e770c3746a44d7ef33a4a3b898e72c0bb), settle [`de4d…7719`](https://stellar.expert/explorer/testnet/tx/de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719) |
+| **Event index and holds:** an approved plan's cash is held back from another intent's plan; a reservation signed outside the app becomes a receipt after one index pass and is counted once; the owner's Base Sepolia USDC is quoted as a debt-free bridge leg | `pnpm test:index-holds` | [testnet-index-holds.json](evidence/testnet-index-holds.json), outside reserve [`e6a3…26f2`](https://stellar.expert/explorer/testnet/tx/e6a36d7d398ab9e2fb4e731e862fcfe9d103ec3dd9d5982c238c26cd4cce26f2) |
 | **Intents, loan-funded:** wallet held back, so the plan funds 3 of 5 USDC with one XOXNO loan; owner borrows to their wallet, deposits it, the grant's key settles, then the loan is repaid in full and the XLM withdrawn | `pnpm test:intent-loan` | [testnet-intent-loan.json](evidence/testnet-intent-loan.json), borrow [`de11…f2f`](https://stellar.expert/explorer/testnet/tx/de11ebeaf1a5d161f9f41945b98055dd60535deb062915e14f33de9b3c30cf2f), settle [`94a1…7ea9`](https://stellar.expert/explorer/testnet/tx/94a1e6579347f61820f4bc4859565fe9f9696283d80d447ee42985d0e4a67ea9), repay [`638d…3fb`](https://stellar.expert/explorer/testnet/tx/638d34d201b237c7b6899a9372d4a8eb4ff3d5a8dc51368ff7f5394227d0d3fb) |
 | Contract: grants, caps, refusals, revoke, owner withdraw | `pnpm test:credit-account` | [testnet-credit-account.json](evidence/testnet-credit-account.json), contract [`CCUC…LTMY`](https://stellar.expert/explorer/testnet/contract/CCUCEFWNVKTHKCCIMPRXTCKRTKYB77WNZG7CBPOU7JYUPFEHO5JILTMY) |
 | Service and API: drafts, idempotent payments, reconciliation | `pnpm test:credit-service`, `pnpm test:credit-api` | [testnet-credit-service.json](evidence/testnet-credit-service.json) |
@@ -296,10 +306,10 @@ All settings live in `apps/web/.env.local`. The full list, with comments, is in 
 ## Testing
 
 ```sh
-pnpm test              # unit tests: 18 files, 132 tests
+pnpm test              # unit tests: 20 files, 144 tests
 pnpm typecheck         # root and web app
-pnpm test:contract     # Soroban contract tests (cargo): 34 tests, 11 on intents, 2 on action flags
-pnpm test:db           # store and worker tests against Postgres
+pnpm test:contract     # Soroban contract tests (cargo): 37 tests, 11 on intents, 2 on action flags, 3 on storage TTL and archival
+pnpm test:db           # store, worker and agent-alert tests against Postgres
 pnpm test:fork         # Morpho lifecycle on a local Base fork (Foundry)
 ```
 
@@ -340,12 +350,13 @@ What V4 asked for and what is built is tracked in [docs/V4-STATUS.md](docs/V4-ST
   agent needs an account made with the current contract.
 - **The agent's clock runs in the web app.** The monitor worker only calls it. If the worker stops, no new
   agent actions happen; nothing in flight is lost, since state and leases are in Postgres.
+- **Bridged own USDC is quoted, then done on the Transfers page.** The planner offers the owner's Base or Solana
+  USDC as a debt-free CCTP leg; the bridge itself is the existing Transfers flow, then a deposit.
 - **Loans fund intents through the owner's wallet.** A loan lands in the owner's wallet and is then deposited into
   the intent, each step signed by the owner. On testnet only XOXNO can do this: Morpho and Kamino are mainnet
   markets, so the planner lists them as excluded for a testnet treasury.
-- **No event indexer yet.** An intent's state, reservation and blockers are read live from the contract, and each
-  step's receipt is confirmed by reading its transaction back from Stellar. A step signed outside the app shows
-  in the figures at once but not in the receipts list.
+- **The event index looks back about three hours** on its first pass (RPC retention is limited). Every decision
+  still reads the contract live; the index only records receipts and wakes the agent.
 - **Public RPCs** are used when no RPC URL is set. They are slow and rate limited, especially on Solana.
 
 ## Built with

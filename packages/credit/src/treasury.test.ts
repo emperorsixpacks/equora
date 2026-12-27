@@ -100,7 +100,7 @@ describe("occurrences and approvals", () => {
   });
 
   it("validates the operating policy and caps new debt at the pilot limit", () => {
-    expect(validatePolicy({}).routes).toEqual(["wallet", "xoxno"]);
+    expect(validatePolicy({}).routes).toEqual(["wallet", "base-wallet", "solana-wallet", "xoxno"]);
     expect(validatePolicy({ maxPayment: "5", cashTarget: "3" }).maxPayment).toBe(5n * U);
     expect(() => validatePolicy({ routes: ["aave"] })).toThrow(/Routes/);
     expect(() => validatePolicy({ maxNewDebt: "26" })).toThrow(/25 USDC/);

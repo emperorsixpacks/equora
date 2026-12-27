@@ -18,13 +18,13 @@ const PROMPTS = [
 ];
 /** Card styling by type. Only a confirmed receipt is ever shown as PAID. */
 const TONE: Record<string, string> = {
-  PAID: "border-room/50 bg-room/10", READY_TO_PAY: "border-room/40", OWNER_APPROVAL_REQUIRED: "border-action/60 bg-action/5",
+  PAID: "border-room/50 bg-room/10", READY_TO_PAY: "border-room/40", OWNER_APPROVAL_REQUIRED: "border-action/60 bg-action/5", AGENT_APPROVAL: "border-caution/60 bg-caution/5",
   PAYMENT_PENDING: "border-line", FUNDING_PROPOSAL: "border-caution/50 bg-caution/5", DENIED: "border-danger/40 bg-danger/5", NEEDS_FUNDS: "border-caution/50 bg-caution/10",
   HIGH_RISK: "border-danger/50 bg-danger/10", DATA_STALE: "border-caution/50", RECOVERY_REQUIRED: "border-caution/60 bg-caution/5", ACCOUNT: "border-line", GRANT: "border-line", RISK: "border-line",
   INTENT: "border-line", INTENT_DRAFT: "border-action/60 bg-action/5", FUNDING_PLAN: "border-caution/50 bg-caution/5", SETTLED: "border-room/50 bg-room/10",
 };
 const LABEL: Record<string, string> = {
-  PAID: "Paid", READY_TO_PAY: "Would pass", OWNER_APPROVAL_REQUIRED: "Needs your approval", PAYMENT_PENDING: "Pending", DENIED: "Refused",
+  PAID: "Paid", READY_TO_PAY: "Would pass", OWNER_APPROVAL_REQUIRED: "Needs your approval", AGENT_APPROVAL: "Agent needs your approval", AGENT_STATUS: "Treasury agent", PAYMENT_PENDING: "Pending", DENIED: "Refused",
   NEEDS_FUNDS: "Needs funds", FUNDING_PROPOSAL: "Shortfall: your decision", HIGH_RISK: "High risk", DATA_STALE: "Data stale", RECOVERY_REQUIRED: "Needs recovery", ACCOUNT: "Account", GRANT: "Grant", RISK: "Loan",
   INTENT: "Liquidity intent", INTENT_DRAFT: "Needs your signature", FUNDING_PLAN: "Funding plan: your decision", SETTLED: "Settled",
 };
@@ -96,6 +96,7 @@ export function AgentChat({ onChange, explorer, sign }: { onChange: () => void; 
                     {decided[`${c.intentId}:tx`] && <a className="ml-2 text-xs font-normal text-action underline" href={explorer(decided[`${c.intentId}:tx`]!)} target="_blank" rel="noreferrer">Transaction</a>}
                   </p>
                 ) : <button className="btn btn-primary mt-3" disabled={busy} onClick={() => openIntent(c)}>Open intent (you sign)</button>)}
+                {(c.type === "AGENT_STATUS" || c.type === "AGENT_APPROVAL") && <a className="mt-2 inline-block text-xs font-semibold underline" href={c.type === "AGENT_APPROVAL" && c.intentId ? `#intent-${c.intentId}` : "#agent"}>{c.type === "AGENT_APPROVAL" ? "Review and fund" : "Open the Treasury agent"}</a>}
                 {(c.type === "FUNDING_PLAN" || c.type === "INTENT") && <a className="mt-2 inline-block text-xs font-semibold underline" href="#intents">Review in Liquidity intents</a>}
                 {c.type === "OWNER_APPROVAL_REQUIRED" && c.paymentId && (decided[c.paymentId] ? (
                   <p className="mt-2 text-sm font-semibold">

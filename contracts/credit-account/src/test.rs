@@ -698,3 +698,64 @@ fn direct_payments_need_pay_and_grants_need_known_flags() {
     fails(f.acct.try_create_grant(&Address::generate(&f.env), &PERIOD, &T0, &t), Error::InvalidPolicy);
     assert_eq!(ACT_ALL, ACT_PAY | ACT_OPEN | ACT_RESERVE | ACT_SETTLE);
 }
+
+// ----- Storage lifetime (TTL) and archival -----
+
+fn ttl(f: &Fixture, key: &crate::Key) -> u32 {
+    use soroban_sdk::testutils::storage::Persistent as _;
+    f.env.as_contract(&f.acct.address, || f.env.storage().persistent().get_ttl(key))
+}
+fn instance_ttl(f: &Fixture) -> u32 {
+    use soroban_sdk::testutils::storage::Instance as _;
+    f.env.as_contract(&f.acct.address, || f.env.storage().instance().get_ttl())
+}
+/// Ledgers pass; the clock is left alone so grants and intents stay inside their validity.
+fn advance_ledgers(f: &Fixture, n: u32) {
+    f.env.ledger().with_mut(|l| l.sequence_number += n);
+}
+
+#[test]
+fn every_write_keeps_its_entries_alive_for_months() {
+    let f = setup();
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    f.acct.reserve_cash(&f.owner, &i, &2, &id(&f.env, 7));
+    for (name, key) in [("intent", crate::Key::Intent(i)), ("grant", crate::Key::Grant(1)), ("counter", crate::Key::Counter(1))] {
+        assert!(ttl(&f, &key) >= crate::TTL_THRESHOLD, "{name} must outlive the renewal threshold");
+    }
+    assert_eq!(ttl(&f, &crate::Key::Intent(i)), crate::TTL_EXTEND_TO);
+    assert!(instance_ttl(&f) >= crate::TTL_THRESHOLD);
+}
+
+#[test]
+fn an_intent_touched_near_expiry_is_renewed() {
+    let f = setup();
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    advance_ledgers(&f, crate::TTL_EXTEND_TO - crate::TTL_THRESHOLD + 10);
+    assert!(ttl(&f, &crate::Key::Intent(i)) < crate::TTL_THRESHOLD);
+    f.acct.reserve_cash(&f.owner, &i, &2, &id(&f.env, 7));
+    assert_eq!(ttl(&f, &crate::Key::Intent(i)), crate::TTL_EXTEND_TO, "a write near expiry extends the intent again");
+    assert!(instance_ttl(&f) >= crate::TTL_THRESHOLD, "and the account itself");
+    // The renewed intent still settles normally.
+    f.acct.deposit_for_intent(&i, &3, &id(&f.env, 8));
+    f.acct.settle_intent(&f.cloud, &i);
+    assert_eq!(f.token.balance(&f.vendor_a), 5);
+}
+
+#[test]
+fn an_archived_account_comes_back_exactly_as_it_was() {
+    let f = setup();
+    let i = open(&f, 1, &f.vendor_a, 5, Some(1)).unwrap();
+    f.acct.reserve_cash(&f.owner, &i, &5, &id(&f.env, 7));
+    let account_before = f.token.balance(&f.acct.address);
+    // Nothing touches the account for longer than its storage lives: every entry is archived.
+    // Persistent Soroban state is never deleted; the next transaction that needs it restores it.
+    advance_ledgers(&f, crate::TTL_EXTEND_TO + 1);
+    assert_eq!(state(&f, i), (IntentState::Open, 5), "the intent and its reservation survive archival unchanged");
+    assert_eq!(f.acct.get_balance(), account_before);
+    // Restored, it settles exactly once for exactly its amount, and the replay is still refused.
+    f.acct.settle_intent(&f.cloud, &i);
+    assert_eq!(f.token.balance(&f.vendor_a), 5);
+    fails(f.acct.try_settle_intent(&f.cloud, &i), Error::IntentClosed);
+    assert_eq!(f.token.balance(&f.vendor_a), 5);
+    assert_eq!(ttl(&f, &crate::Key::Intent(i)), crate::TTL_EXTEND_TO, "and is kept alive again");
+}

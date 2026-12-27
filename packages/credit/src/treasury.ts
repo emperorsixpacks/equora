@@ -12,7 +12,7 @@ import { Keypair, StrKey } from "@stellar/stellar-sdk";
 import { CreditError, allows, fromRaw, toRaw, type GrantView, type IntentView } from "./index";
 import { canonical } from "./planner";
 
-export const ROUTES = ["wallet", "xoxno", "base-morpho", "solana-kamino"] as const;
+export const ROUTES = ["wallet", "base-wallet", "solana-wallet", "xoxno", "base-morpho", "solana-kamino"] as const;
 export type RouteId = (typeof ROUTES)[number];
 
 /** Application rules only. Nothing here is enforced by the contract; the grant is. */
@@ -34,7 +34,7 @@ export interface OperatingPolicy {
 }
 
 export const DEFAULT_POLICY: OperatingPolicy = {
-  v: 1, cashTarget: 0n, maxPayment: 50_000_000n, maxNewDebt: 0n, routes: ["wallet", "xoxno"],
+  v: 1, cashTarget: 0n, maxPayment: 50_000_000n, maxNewDebt: 0n, routes: ["wallet", "base-wallet", "solana-wallet", "xoxno"],
   autoOpen: true, autoReserve: true, autoSettle: true, intervalSecs: 60,
 };
 

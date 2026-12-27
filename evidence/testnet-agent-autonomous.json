@@ -1,8 +1,8 @@
 {
-  "observedAt": "2026-12-27T21:46:35.740Z",
+  "observedAt": "2026-12-27T22:55:01.939Z",
   "network": "stellar-testnet",
   "app": "local dev server; the clock is POST /api/agent/tick, as the monitor worker sends it",
-  "contract": "CCNICVW7G5PHXCCJWZUDYS3AWNPWZOLX375IRZO2EEPU5XK2WQF2PRHZ",
+  "contract": "CBTUSPZKN5LK233VHZQRS7C54K7TPX7Y367YBDOUWCSKIKZB5NZPLIVX",
   "note": "Owner steps (account, grant, policy and bill signatures, the one deposit, the revoke) were signed by the throwaway owner key in place of a wallet. Opening, reserving and settling were done by the agent on schedule with the grant's sealed key, with no chat.",
   "report": {
     "day": "2026-12-27",
@@ -29,20 +29,20 @@
     },
     "actions": [
       {
-        "at": "2026-12-27T21:46:17.507Z",
-        "tx": "de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719",
+        "at": "2026-12-27T22:54:47.393Z",
+        "tx": "8b56f7cbbab8a802f4e5ab64d9097e84f32c0aede6f7175d333f42bae3a47585",
         "action": "settle",
         "detail": "Paid exactly 5 USDC to Hosting invoice with the grant's key; no owner signature."
       },
       {
-        "at": "2026-12-27T21:45:07.888Z",
-        "tx": "51c78fbcd3ae56b9a099f4da6b21897e770c3746a44d7ef33a4a3b898e72c0bb",
+        "at": "2026-12-27T22:53:57.649Z",
+        "tx": "af45b4a90f0ff3f8fedeb9a4882d8fe2c22d76c3b46b5b26ca08beec0e3747b4",
         "action": "reserve",
         "detail": "Reserved 2 USDC of free treasury cash; 3 USDC still missing."
       },
       {
-        "at": "2026-12-27T21:44:42.984Z",
-        "tx": "d4f1e4c274ca46764d7bda6665db868460668a93c96c86a24ba05e6b8a22d691",
+        "at": "2026-12-27T22:53:33.714Z",
+        "tx": "cd123f65b23c3423d82a6a5e887729dd284508380d7ea4cef6911940f6ea7152",
         "action": "open",
         "detail": "Opened 5 USDC to Hosting invoice; the full amount is committed against the grant."
       }
@@ -50,12 +50,12 @@
     "network": "testnet",
     "settled": [
       {
-        "tx": "de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719",
+        "tx": "8b56f7cbbab8a802f4e5ab64d9097e84f32c0aede6f7175d333f42bae3a47585",
         "amount": "5",
         "purpose": "Hosting invoice"
       }
     ],
-    "generatedAt": "2026-12-27T21:46:30.595Z",
+    "generatedAt": "2026-12-27T22:54:59.428Z",
     "obligations": {
       "upcoming": 1,
       "shortfall": "1",
@@ -79,10 +79,10 @@
     },
     {
       "step": "treasury ready",
-      "contract": "CCNICVW7G5PHXCCJWZUDYS3AWNPWZOLX375IRZO2EEPU5XK2WQF2PRHZ",
+      "contract": "CBTUSPZKN5LK233VHZQRS7C54K7TPX7Y367YBDOUWCSKIKZB5NZPLIVX",
       "cash": "3",
       "floor": "1",
-      "grantTx": "0c5898b742fea14240b14069e111735b57c971957ac5bd1c7b8aba2c040c3bf1"
+      "grantTx": "220edf7a059a5bf51e1f4303bd66bb4e86b59ae4b9436ab7e0af45725326d115"
     },
     {
       "step": "check",
@@ -92,7 +92,7 @@
       "step": "owner signed policy and bill",
       "policyRevision": 1,
       "bill": "5 USDC once",
-      "dueAt": "2026-12-27T22:14:34.674Z"
+      "dueAt": "2026-12-27T23:23:24.437Z"
     },
     {
       "step": "agent started; from here only the clock calls in until the owner funds"
@@ -113,10 +113,14 @@
       "check": "one approval for exactly 3 USDC with 2 option(s)"
     },
     {
+      "step": "check",
+      "check": "one open shortfall alert"
+    },
+    {
       "step": "agent acted on chain",
-      "openTx": "d4f1e4c274ca46764d7bda6665db868460668a93c96c86a24ba05e6b8a22d691",
-      "reserveTx": "51c78fbcd3ae56b9a099f4da6b21897e770c3746a44d7ef33a4a3b898e72c0bb",
-      "approval": "3196db8a-6b83-4007-8056-4c480e73c11f",
+      "openTx": "cd123f65b23c3423d82a6a5e887729dd284508380d7ea4cef6911940f6ea7152",
+      "reserveTx": "af45b4a90f0ff3f8fedeb9a4882d8fe2c22d76c3b46b5b26ca08beec0e3747b4",
+      "approval": "6dcbf01a-52ad-4cbe-baf3-9aa3773e8d96",
       "recommended": "own-funds",
       "options": [
         {
@@ -150,6 +154,10 @@
     },
     {
       "step": "check",
+      "check": "the repeated runs raised the shortfall alert once"
+    },
+    {
+      "step": "check",
       "check": "owner signed in with both wallets"
     },
     {
@@ -178,7 +186,7 @@
     {
       "step": "owner approved and deposited 3 USDC",
       "option": "own-funds",
-      "tx": "f5e4962c1b3f4fa064172e8bcf72baf84bff058c57c241ac66ee83cb92906685"
+      "tx": "79eeee28555187145fe1fd1a555b384d4209a1377571924aa61980e305d8c6f9"
     },
     {
       "step": "clock: agent settled the funded intent",
@@ -200,8 +208,12 @@
       "check": "the approval closed itself"
     },
     {
+      "step": "check",
+      "check": "the shortfall alert resolved itself once paid"
+    },
+    {
       "step": "settled by the grant's key, with no owner signature",
-      "settleTx": "de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719"
+      "settleTx": "8b56f7cbbab8a802f4e5ab64d9097e84f32c0aede6f7175d333f42bae3a47585"
     },
     {
       "step": "check",
@@ -209,7 +221,7 @@
     },
     {
       "step": "owner revoked the grant on chain, with a second bill pending",
-      "revokeTx": "c989a1463ca53eb34f7127db7d51192396f12ee43a8d65c70d1e43f3dec42142"
+      "revokeTx": "9e7eafb3123f5e95e8370a76ab955318923899f1685b752ccdd506e10aa9d155"
     },
     {
       "step": "clock: second bill blocked",
@@ -227,9 +239,23 @@
       "check": "after revoke: nothing opened, nothing paid"
     },
     {
+      "step": "check",
+      "check": "a blocked-payment alert is open"
+    },
+    {
+      "step": "check",
+      "check": "the console shows the agent degraded: no live grant"
+    },
+    {
       "step": "second bill blocked after revoke",
       "status": "blocked",
-      "reason": "GRANT_REVOKED"
+      "reason": "GRANT_REVOKED",
+      "alerts": [
+        "Second invoice cannot be paid"
+      ],
+      "degraded": [
+        "NO_LIVE_GRANT"
+      ]
     }
   ]
 }

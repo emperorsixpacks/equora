@@ -60,6 +60,8 @@ export interface FundingRoute {
   inApp: boolean;
   source: string;
   observedAt: string;
+  /** The owner's own USDC on another chain, bridged with CCTP: cash, not a loan. */
+  debtFree?: boolean;
 }
 
 const ORDER: Record<Settlement, number> = { WALLET: 0, NATIVE_STELLAR: 1, CCTP: 2 };

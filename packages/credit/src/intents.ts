@@ -278,17 +278,17 @@ export function createIntentService(o: {
      */
     async plan(owner: string, id: string, row: string, router: Router, prefs: { useTreasury?: unknown; useWallet?: unknown } = {}) {
       const { a, i } = await ownIntent(owner, id, row);
-      const [c, v, wallet] = await Promise.all([live(a.contract, i), credit.account(a.contract), credit.usdcBalance(owner)]);
+      const [c, v, wallet, holds] = await Promise.all([live(a.contract, i), credit.account(a.contract), credit.usdcBalance(owner), store.planHolds(env, owner, a.id, i.id)]);
       if (c.state !== "Open" || phase(c) === "EXPIRED") throw new CreditError("INTENT_CLOSED", "This intent no longer takes funds.");
       const input = {
         intent: { row: i.id, target: c.target, reserved: c.reserved, delegated: c.grantId !== null, expiresAt: c.expiresAt },
-        account: { balance: v.balance, reserved: v.reserved, floor: v.policy.floor }, walletUsdc: wallet,
+        account: { balance: v.balance, reserved: v.reserved, floor: v.policy.floor }, walletUsdc: wallet, holds: { treasury: holds.treasury, wallet: holds.wallet },
         prefs: { useTreasury: prefs.useTreasury !== false, useWallet: prefs.useWallet !== false },
       };
       const need = borrowNeed(input);
       const routes = need > 0n ? await router(need) : [];
       const p: Plan = plan({ ...input, routes });
-      const quote = { ...planJson(p), observed: { ledgerTime: Number(c.ledgerTime), balance: v.balance.toString(), reserved: v.reserved.toString(), floor: v.policy.floor.toString(), walletUsdc: wallet.toString() } };
+      const quote = { ...planJson(p), observed: { ledgerTime: Number(c.ledgerTime), balance: v.balance.toString(), reserved: v.reserved.toString(), floor: v.policy.floor.toString(), walletUsdc: wallet.toString(), heldForOtherPlans: { treasury: holds.treasury.toString(), wallet: holds.wallet.toString(), plans: holds.plans } } };
       return planView(await store.addPlan({ intentRow: i.id, hash: planHash(p), quote, expiresAt: new Date(Date.now() + PLAN_TTL_MS) }));
     },
 

@@ -5,7 +5,7 @@ import { api, short } from "../lib/api";
 import { borrowOnXoxno } from "./xoxno-panel";
 
 type Receipt = { kind: string; txHash: string; amount: string | null; by: string; at: string };
-type Leg = { kind: "reserve_cash" | "deposit" | "borrow"; usdc: string; amount: string; source?: string; routeId?: string; label?: string; network?: string; borrowApy?: number | null; fees?: string; risks?: string[] };
+type Leg = { kind: "reserve_cash" | "deposit" | "borrow" | "bridge"; usdc: string; amount: string; source?: string; routeId?: string; label?: string; network?: string; borrowApy?: number | null; fees?: string; risks?: string[] };
 type Option = { id: string; label: string; legs: Leg[]; usdcUncovered: string; usdcNewDebt: string; fees: string; interest30d: string | null; executable: boolean };
 export type Plan = {
   id: string; revision: number; hash: string; status: string; chosen: string | null; expiresAt: string; remaining: string; recommended: string | null;
@@ -203,6 +203,7 @@ function PlanView({ plan, intent, busy, act, step, base, sign, setPlan }: {
     // Cash legs first; a borrow leg lands in the wallet and is then deposited like any other.
     const reserve = chosen.legs.find((l) => l.kind === "reserve_cash");
     const borrow = chosen.legs.find((l) => l.kind === "borrow");
+    const bridge = chosen.legs.find((l) => l.kind === "bridge");
     const deposit = chosen.legs.filter((l) => l.kind === "deposit").reduce((s, l) => s + Number(l.usdc), 0);
     return (
       <div className="border-b-[1.5px] border-ink bg-ground p-5 text-sm">
@@ -214,6 +215,8 @@ function PlanView({ plan, intent, busy, act, step, base, sign, setPlan }: {
             {borrow.routeId === "xoxno"
               ? <button className="btn btn-secondary min-h-9 px-3 text-xs" disabled={busy} onClick={() => act(async () => { await borrowOnXoxno(borrow.usdc, sign, () => {}); return `Borrowed ${borrow.usdc} USDC on XOXNO to your wallet. This is debt you repay on XOXNO; deposit it next.`; })}>Borrow</button>
               : <Link className="btn btn-secondary min-h-9 px-3 text-xs" href={BORROW_PAGE[borrow.routeId ?? ""] ?? "/markets"}>Open {borrow.network}</Link>}</li>}
+          {bridge && <li className="flex items-center justify-between gap-3"><span>Send {bridge.usdc} USDC of your own from {bridge.network?.split(" →")[0]} to your Stellar wallet (Circle CCTP, about 15-20 minutes)</span>
+            <Link className="btn btn-secondary min-h-9 px-3 text-xs" href="/transfers">Open Transfers</Link></li>}
           {deposit > 0 && <li className="flex items-center justify-between gap-3"><span>Deposit {intent.chain?.remaining ?? deposit} USDC from your wallet into this intent</span>
             <button className="btn btn-primary min-h-9 px-3 text-xs" disabled={busy} onClick={() => act(async () => {
               const r = await step(intent.id, "deposit-drafts", {}, plan.id);
@@ -238,7 +241,7 @@ function PlanView({ plan, intent, busy, act, step, base, sign, setPlan }: {
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="font-semibold">{o.label}{o.id === plan.recommended && <span className="ml-2 chip border-ink bg-stellar text-[11px]">Least new debt</span>}</p>
-                <p className="mt-1 text-xs text-muted">{o.legs.filter((l) => !(l.kind === "deposit" && l.source?.startsWith("borrow:"))).map((l) => l.kind === "reserve_cash" ? `${l.usdc} from treasury cash` : l.kind === "deposit" ? `${l.usdc} from your wallet` : `${l.usdc} borrowed (${l.network}${l.borrowApy != null ? `, ${(l.borrowApy * 100).toFixed(2)}% variable` : ""})`).join(" + ")}</p>
+                <p className="mt-1 text-xs text-muted">{o.legs.filter((l) => !(l.kind === "deposit" && (l.source?.startsWith("borrow:") || l.source?.startsWith("bridge:")))).map((l) => l.kind === "reserve_cash" ? `${l.usdc} from treasury cash` : l.kind === "deposit" ? `${l.usdc} from your wallet` : l.kind === "bridge" ? `${l.usdc} of your own USDC bridged (${l.network})` : `${l.usdc} borrowed (${l.network}${l.borrowApy != null ? `, ${(l.borrowApy * 100).toFixed(2)}% variable` : ""})`).join(" + ")}</p>
                 {o.usdcUncovered !== "0" && <p className="mt-1 text-xs font-semibold text-caution">Leaves {o.usdcUncovered} USDC missing</p>}
                 {o.usdcNewDebt !== "0" && <p className="mt-1 text-xs">New debt {o.usdcNewDebt} USDC{o.fees !== "0" ? `, fees ${o.fees}` : ""}. Your collateral can be liquidated by the lender.</p>}
               </div>

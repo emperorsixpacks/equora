@@ -25,7 +25,8 @@ type Report = {
 };
 type View = {
   network: string;
-  state: { enabled: boolean; nextRunAt: string | null; lastRunAt: string | null; lastOutcome: string | null; running: boolean; wakeReason: string | null };
+  state: { enabled: boolean; nextRunAt: string | null; lastRunAt: string | null; lastOutcome: string | null; running: boolean; wakeReason: string | null; paused: boolean | null; degraded: string[] };
+  alerts: { id: string; kind: string; severity: "info" | "warning" | "danger"; title: string; detail: string; firstAt: string; lastAt: string; seen: number; resolvedAt: string | null }[];
   policy: Policy | null;
   authority: { grant: string; label: string; grantId: number | null; status: string; actions: string[]; legacy: boolean; validUntil: number | null; maxPerPayment: string | null; windowLeft: string | null }[];
   obligations: Obligation[]; approvals: Approval[];
@@ -36,6 +37,15 @@ type GrantLite = { id: string; label: string; status: string; onChain: null | { 
 
 const OUTCOME: Record<string, string> = {
   ACTED: "Took action", NO_ACTION: "Nothing to do", WAIT_OWNER: "Waiting for you", BLOCKED: "Blocked", NO_POLICY: "No policy", FENCED: "Handed over", FAILED_RECOVERABLE: "Failed, will retry", LEASED_ELSEWHERE: "Already running", AGENT_OFF: "Stopped",
+};
+/** Why the agent is degraded, and what fixes it. */
+const DEGRADED: Record<string, string> = {
+  CLOCK_STOPPED: "Its clock has not run on time. The scheduler may be down; nothing new happens until it returns.",
+  LAST_RUN_FAILED: "Its last run failed. It retries on schedule.",
+  RUN_INTERRUPTED: "A run stopped part way. The next run re-reads the chain before doing anything.",
+  CHAIN_UNREADABLE: "Stellar could not be read just now, so it acts on nothing.",
+  ACCOUNT_PAUSED: "The account is paused on chain, so the agent's key can do nothing until you resume.",
+  NO_LIVE_GRANT: "No live grant lets it settle. Give it a grant with open, reserve and settle.",
 };
 const OCC: Record<string, string> = { scheduled: "Scheduled", open: "Open", settled: "Paid", closed: "Closed", blocked: "Blocked", skipped: "Skipped" };
 const OCC_TONE: Record<string, string> = { settled: "border-room bg-room text-white", blocked: "border-danger text-danger", open: "border-ink bg-stellar" };
@@ -48,8 +58,10 @@ const pretty = (code: string | null) => (code ? code.toLowerCase().replaceAll("_
 /** Default due time: an hour from now, as a datetime-local value in the viewer's zone. */
 const soon = () => { const t = new Date(Date.now() + 60 * 60_000); t.setSeconds(0, 0); return new Date(t.getTime() - t.getTimezoneOffset() * 60_000).toISOString().slice(0, 16); };
 
-export function AgentConsole({ accountId, grants, known, explorer, onChange }: {
+export function AgentConsole({ accountId, grants, known, explorer, onChange, setPaused }: {
   accountId: string; grants: GrantLite[]; known: { label: string; address: string }[]; explorer: (hash: string) => string; onChange: () => void;
+  /** Pauses or resumes every agent on chain, signed in the owner's wallet. */
+  setPaused: (paused: boolean) => Promise<boolean>;
 }) {
   const { signStellarMessage } = useSession();
   const base = `/api/credit-accounts/${accountId}`;
@@ -87,14 +99,15 @@ export function AgentConsole({ accountId, grants, known, explorer, onChange }: {
       <div className="panel grid gap-5 bg-surface p-5 md:grid-cols-[1fr_auto] md:items-center">
         <div>
           <p className="flex items-center gap-2 text-lg font-black">
-            <span aria-hidden="true" className={`inline-block size-3 rounded-full ${s.enabled ? (s.running ? "animate-pulse bg-caution" : "bg-room") : "bg-ink/30"}`} />
-            {s.enabled ? (s.running ? "Running a cycle" : "On") : "Off"}
+            <span aria-hidden="true" className={`inline-block size-3 rounded-full ${s.enabled ? (s.running ? "animate-pulse bg-caution" : s.degraded.length ? "bg-danger" : "bg-room") : "bg-ink/30"}`} />
+            {s.enabled ? (s.running ? "Running a cycle" : s.degraded.length ? "On, degraded" : "On") : "Off"}
           </p>
           <p className="mt-1 text-sm text-muted">
             {s.lastRunAt ? <>Last run {ago(s.lastRunAt)}: {OUTCOME[s.lastOutcome ?? ""] ?? pretty(s.lastOutcome)}. </> : "Has not run yet. "}
             {s.enabled && s.nextRunAt && <>Next run {time(s.nextRunAt)}{s.wakeReason ? `, sooner because of ${pretty(s.wakeReason)}` : ""}.</>}
           </p>
-          <p className="mt-1 text-xs text-muted">Stopping it here stops new actions. To stop the key itself, revoke its grant above.</p>
+          {s.enabled && s.degraded.length > 0 && <ul className="mt-2 space-y-0.5 text-sm text-danger">{s.degraded.map((d) => <li key={d}>{DEGRADED[d] ?? pretty(d)}</li>)}</ul>}
+          <p className="mt-1 text-xs text-muted">Stop agent stops new actions in Equora. Pause on chain stops every agent's key at the contract; revoking a grant stops that key for good.</p>
         </div>
         <div className="flex flex-wrap gap-3">
           {s.enabled
@@ -104,8 +117,21 @@ export function AgentConsole({ accountId, grants, known, explorer, onChange }: {
             const r = await api<{ outcome: string }>(`${base}/agent/run-now`, {});
             return `Ran once: ${OUTCOME[r.outcome] ?? pretty(r.outcome)}.`;
           })}>Run now</button>
+          {s.paused !== null && <button className={`btn ${s.paused ? "btn-primary" : "btn-secondary"}`} disabled={busy} onClick={() => { setBusy(true); void setPaused(!s.paused).finally(() => { setBusy(false); void load(); }); }}>{s.paused ? "Resume on chain" : "Pause on chain"}</button>}
         </div>
       </div>
+
+      {v.alerts.some((x) => !x.resolvedAt) && (
+        <ul className="space-y-2" aria-label="Agent alerts">
+          {v.alerts.filter((x) => !x.resolvedAt).map((x) => (
+            <li key={x.id} className={`rounded-xl border-l-4 bg-surface px-4 py-3 text-sm ${x.severity === "danger" ? "border-danger" : x.severity === "warning" ? "border-caution" : "border-ink/30"}`}>
+              <p className="font-semibold">{x.title}</p>
+              <p className="text-muted">{x.detail}</p>
+              <p className="mt-0.5 text-xs text-muted">Since {ago(x.firstAt)}{x.seen > 1 ? `, raised ${x.seen} times` : ""}; last checked {ago(x.lastAt)}.</p>
+            </li>
+          ))}
+        </ul>
+      )}
 
       {open.map((ap) => (
         <article key={ap.id} className="panel border-caution bg-surface p-5" aria-label={`Approval for ${ap.obligation}`}>

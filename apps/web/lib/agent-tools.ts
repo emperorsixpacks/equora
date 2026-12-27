@@ -5,6 +5,7 @@ import type { CreditService } from "../../../packages/credit/src/service";
 import type { Card, Params, Tool } from "./agent";
 import { fundingRouter } from "./funding";
 import { monitor } from "./monitor";
+import { treasuryAgent } from "./treasury-agent";
 
 type Detail = Awaited<ReturnType<CreditService["detail"]>>;
 type IntentV = Awaited<ReturnType<CreditService["intents"]["get"]>>;
@@ -147,7 +148,138 @@ function buildTools(o: { svc: CreditService; owner: string; base: Address; solan
     return { account, grant, vendor, name: vendor.label ?? short(vendor.address) };
   };
 
+  // ----- The treasury agent: read its mandate, bills, alerts and approvals; queue a run. -----
+  type AgentView = Awaited<ReturnType<Awaited<ReturnType<typeof treasuryAgent>>["view"]>>;
+  let engine: ReturnType<typeof treasuryAgent> | null = null;
+  const agent = () => (engine ??= treasuryAgent());
+  const views = new Map<string, Promise<AgentView>>();
+  const viewOf = (d: Detail) => {
+    if (!views.has(d.id)) views.set(d.id, agent().then((x) => x.view(o.owner, d.id)));
+    return views.get(d.id)!;
+  };
+  const agentAccount = (key: string) => {
+    const d = need(s.accounts, key, "account");
+    if (!d.chain.actionFlags) throw Object.assign(new Error(`${key} was made before per-action grants and cannot host the treasury agent`), { code: "ACCOUNT_TOO_OLD" });
+    return d;
+  };
+  /** The accounts the agent can run on: one if named, otherwise every eligible one in scope. */
+  const agentAccounts = (key?: string) => (key ? [agentAccount(key)] : [...s.accounts.values()].filter((d) => d.chain.actionFlags));
+  const iId = (row: string | null) => (row ? s.idOf(s.intents, (x) => x.intent.id === row) ?? "not in the ten newest" : null);
+  const utc = (v: string | number) => new Date(typeof v === "number" ? v * 1000 : v).toISOString().slice(0, 16).replace("T", " ") + " UTC";
+  const accountArg = { account: id("A", "account ID, e.g. A1") };
+  const optionalAccount = params({ account: id("A", "account ID; omit for every account the agent can run on") }, []);
+
+  const agentTools: Tool[] = [
+    {
+      name: "get_mandate",
+      description: "The treasury agent's signed operating policy for one account, whether it is on, paused on chain or degraded (and why), its next run, and what each grant's key may do on chain (pay, open, reserve, settle). Read-only.",
+      parameters: params(accountArg),
+      async run(a) {
+        const d = agentAccount(a.account!);
+        const v = await viewOf(d);
+        const result = {
+          account: a.account, agent: v.state.enabled ? (v.state.degraded.length ? "on, degraded" : "on") : "off", degradedBecause: v.state.degraded, pausedOnChain: v.state.paused,
+          lastRun: v.state.lastRunAt && { at: utc(v.state.lastRunAt), outcome: v.state.lastOutcome }, nextRun: v.state.enabled && v.state.nextRunAt ? utc(v.state.nextRunAt) : null,
+          policy: v.policy ? {
+            revision: v.policy.revision, signedAt: v.policy.approvedAt && utc(v.policy.approvedAt), largestPaymentUsdc: v.policy.maxPayment, freeCashTargetUsdc: v.policy.cashTarget,
+            newDebtItMayProposeUsdc: v.policy.maxNewDebt, routes: v.policy.routes, opens: v.policy.autoOpen, reserves: v.policy.autoReserve, settles: v.policy.autoSettle, runsEverySeconds: v.policy.intervalSecs,
+          } : "none signed yet",
+          authority: v.authority.map((g) => ({ grant: gId(g.grant) ?? g.label, agent: g.label, status: g.status, mayDo: g.legacy ? ["pay", "settle"] : g.actions, validUntil: g.validUntil && day(g.validUntil), leftThisWindowUsdc: g.windowLeft })),
+          never: "It never borrows, sells, repays or withdraws, and every loan needs the owner's own signature.",
+        };
+        return {
+          result, summary: `mandate ${result.agent}`,
+          card: { type: "AGENT_STATUS", accountId: d.id, title: `Treasury agent: ${result.agent}${v.state.paused ? ", account paused on chain" : ""}`, lines: v.policy ? [`Largest payment ${v.policy.maxPayment} USDC; may propose up to ${v.policy.maxNewDebt} USDC of new debt.`, ...(result.nextRun ? [`Next run ${result.nextRun}.`] : [])] : ["No policy signed yet: sign one in the Treasury agent section."] },
+        };
+      },
+    },
+    {
+      name: "list_due_obligations",
+      description: "The owner-signed bills the treasury agent pays, with each payment's due time, status (scheduled, open, paid, blocked) and its intent ID once opened. Read-only.",
+      parameters: optionalAccount,
+      async run(a) {
+        const out = [];
+        for (const d of agentAccounts(a.account)) {
+          const v = await viewOf(d);
+          for (const b of v.obligations.filter((x) => x.status !== "draft")) out.push({
+            account: aId(d), bill: b.label, amountUsdc: b.amount, payee: s.vendorId.get(b.recipient) ?? "unlisted", repeats: b.intervalDays ? `every ${b.intervalDays} days, ${b.maxOccurrences} times` : "once", status: b.status,
+            payments: b.occurrences.map((x) => ({ due: utc(x.dueAt), status: x.status === "settled" ? "paid" : x.status, why: x.reason, intent: iId(x.intent) })),
+          });
+        }
+        return { result: out.length ? out : { note: "No bills yet. The owner adds and signs them in the Treasury agent section of the Accounts page." }, summary: `${out.length} bills` };
+      },
+    },
+    {
+      name: "get_treasury_snapshot",
+      description: "One account's cash as the agent sees it: balance, reserved, protected floor and free cash read from Stellar now, and from the agent's latest report the payments still to cover, the shortfall and any top-up to the cash target (plans, not cash). Read-only.",
+      parameters: params(accountArg),
+      async run(a) {
+        const d = agentAccount(a.account!);
+        const v = await viewOf(d);
+        const r = v.reports[0]?.report as { obligations?: { upcoming: number; remainingDue: string; shortfall: string; cashTargetTopUp: string }; settled?: { amount: string }[] } | undefined;
+        return {
+          result: {
+            account: a.account, actualNow: { balanceUsdc: d.chain.balance, reservedUsdc: d.chain.reserved, floorUsdc: d.chain.floor, freeUsdc: d.chain.free, pausedOnChain: d.chain.paused },
+            plannedFromLatestReport: r?.obligations ? { day: v.reports[0]!.day, upcomingPayments: r.obligations.upcoming, stillToCoverUsdc: r.obligations.remainingDue, shortfallUsdc: r.obligations.shortfall, topUpToCashTargetUsdc: r.obligations.cashTargetTopUp, paidThatDay: (r.settled ?? []).map((x) => x.amount) } : "no report yet",
+          },
+          summary: "snapshot",
+        };
+      },
+    },
+    {
+      name: "list_agent_alerts",
+      description: "Open treasury-agent alerts (shortfalls, blocked payments, a grant ending before a bill is due, failed runs), deduplicated, with when each was first and last seen. Read-only.",
+      parameters: optionalAccount,
+      async run(a) {
+        const out = [];
+        for (const d of agentAccounts(a.account)) for (const x of (await viewOf(d)).alerts.filter((y) => !y.resolvedAt))
+          out.push({ account: aId(d), severity: x.severity, title: x.title, detail: x.detail, since: utc(x.firstAt), lastChecked: utc(x.lastAt), timesRaised: x.seen });
+        const worst = out.find((x) => x.severity === "danger") ?? out[0];
+        return { result: out.length ? out : { note: "No open alerts." }, summary: `${out.length} alerts`, card: worst && { type: worst.severity === "danger" ? "HIGH_RISK" : "RISK", title: worst.title, lines: [worst.detail] } };
+      },
+    },
+    {
+      name: "list_agent_approvals",
+      description: "Funding approvals the treasury agent raised because a bill is short of cash: the missing amount, the deadline, each option with any new debt, and the intent ID. The owner approves and signs every step on the Accounts page; this tool cannot approve. Read-only.",
+      parameters: optionalAccount,
+      async run(a) {
+        const out = [];
+        let first: { d: Detail; ap: AgentView["approvals"][number] } | null = null;
+        for (const d of agentAccounts(a.account)) for (const ap of (await viewOf(d)).approvals.filter((x) => x.status === "open")) {
+          first ??= { d, ap };
+          out.push({ account: aId(d), bill: ap.obligation, missingUsdc: ap.missing, dueBy: utc(ap.deadline), intent: iId(ap.intent), recommended: ap.recommended, options: ap.options.map((x: { id: string; legs: string[]; newDebt: string; leavesMissing: string }) => ({ option: x.id, steps: x.legs, newDebtUsdc: x.newDebt, leavesMissingUsdc: x.leavesMissing })) });
+        }
+        return {
+          result: out.length ? out : { note: "No approvals waiting." }, summary: `${out.length} approvals`,
+          card: first ? { type: "AGENT_APPROVAL", accountId: first.d.id, intentId: first.ap.intent, title: `${first.ap.missing} USDC short for ${first.ap.obligation}: your review`, lines: [`Due by ${utc(first.ap.deadline)}.`, ...first.ap.options.map((x: { id: string; legs: string[]; newDebt: string }) => `${x.id}: ${x.legs.join(", ")}${Number(x.newDebt) > 0 ? ` (new debt ${x.newDebt})` : ""}`)] } : undefined,
+        };
+      },
+    },
+    {
+      name: "get_agent_activity",
+      description: "What the treasury agent did recently on one account: each step (open, reserve, funding, settle, blocked) with its result and transaction. Read-only.",
+      parameters: params(accountArg),
+      async run(a) {
+        const d = agentAccount(a.account!);
+        const steps = (await viewOf(d)).runs.flatMap((r) => (r.steps ?? []).map((x) => ({ at: utc(x.at), action: x.action, ok: x.ok, detail: x.detail, tx: x.tx ? short(x.tx) : null }))).slice(0, 12);
+        return { result: steps.length ? steps : { note: "No actions yet." }, summary: `${steps.length} steps` };
+      },
+    },
+    {
+      name: "queue_agent_run",
+      description: "Asks the treasury agent to run on its next clock tick for one account. The agent then acts only within the owner-signed policy and the grant's on-chain flags: open due bills, reserve free cash, raise approvals, settle funded intents. It never borrows. Only when the owner's latest message asks for it.",
+      parameters: params(accountArg),
+      effect: "payment",
+      async run(a) {
+        const d = agentAccount(a.account!);
+        const r = await (await agent()).wake(o.owner, d.id, "assistant");
+        return { result: { status: "queued", runsAround: r.nextRunAt && utc(r.nextRunAt), note: "Queued, not done: check get_agent_activity after the run." }, summary: "agent run queued", card: { type: "AGENT_STATUS", accountId: d.id, title: "Agent run queued", lines: ["It runs on the next clock tick, within its signed policy."] } };
+      },
+    },
+  ];
+
   return [
+    ...agentTools,
     {
       name: "get_accounts",
       description: "The owner's Stellar credit accounts: balance, what agents can spend, protected balance, shared cap use, grants.",
@@ -294,7 +426,7 @@ function buildTools(o: { svc: CreditService; owner: string; base: Address; solan
     },
     {
       name: "quote_funding_plan",
-      description: "For an OPEN intent: a deterministic plan to fund what is missing. Free treasury cash first, then the owner's Stellar wallet, then at most one secured loan (XOXNO on Stellar, Morpho on Base or Kamino on Solana via CCTP), with fees, rates, risks and excluded routes. Quotes only: nothing is reserved, moved or borrowed.",
+      description: "For an OPEN intent: a deterministic plan to fund what is missing. Free treasury cash first, then the owner's Stellar wallet, then the owner's own USDC on Base or Solana bridged with CCTP (no debt), or at most one secured loan (XOXNO on Stellar, Morpho on Base or Kamino on Solana via CCTP), with fees, rates, risks and excluded routes. Quotes only: nothing is reserved, moved or borrowed.",
       parameters: params({ intent: id("I", "intent ID, e.g. I1") }),
       async run(a) {
         const { account, intent } = need(s.intents, a.intent!, "intent");

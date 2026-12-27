@@ -196,6 +196,9 @@ export function createChains(env: Env, opts: { baseRpc?: string; stellarRpc?: st
     stellarRpcUrl: opts.stellarRpc || net.stellar.rpc,
     passphrase,
 
+    /** The owner's USDC on Base (6 decimals). Read only. */
+    baseUsdcBalance: (owner: `0x${string}`) => evm.readContract({ address: net.base.usdc, abi, functionName: "balanceOf", args: [owner] }) as Promise<bigint>,
+
     async baseBurnCalls(owner: `0x${string}`, amount: bigint, stellarAddress: string, expiresAt: number) {
       await assertCanReceive(stellarAddress, amount);
       const balance = await evm.readContract({ address: net.base.usdc, abi, functionName: "balanceOf", args: [owner] });

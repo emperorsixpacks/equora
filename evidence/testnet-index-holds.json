@@ -1,0 +1,110 @@
+{
+  "observedAt": "2026-12-27T22:52:26.953Z",
+  "network": "stellar-testnet",
+  "app": "local dev server and its Postgres",
+  "contract": "CDPJZBAI4ZA27MU22IGFSGVOISZV2YPN3S6XXC6MIYK5OFE43JR2V2FA",
+  "outsideReserveTx": "e6a36d7d398ab9e2fb4e731e862fcfe9d103ec3dd9d5982c238c26cd4cce26f2",
+  "note": "Owner steps signed by the throwaway owner key. The outside reservation was submitted straight to Stellar; only the event index told the app.",
+  "steps": [
+    {
+      "step": "check",
+      "check": "owner signed in"
+    },
+    {
+      "step": "treasury ready",
+      "contract": "CDPJZBAI4ZA27MU22IGFSGVOISZV2YPN3S6XXC6MIYK5OFE43JR2V2FA",
+      "cash": "4",
+      "floor": "0"
+    },
+    {
+      "step": "check",
+      "check": "intent A open for 3 USDC"
+    },
+    {
+      "step": "check",
+      "check": "intent B open for 3 USDC"
+    },
+    {
+      "step": "check",
+      "check": "A's plan reserves 3 of treasury cash"
+    },
+    {
+      "step": "check",
+      "check": "B's plan holds back the 3 USDC promised to A"
+    },
+    {
+      "step": "check",
+      "check": "B's plan counts only the 1 USDC left, and says 2 are missing"
+    },
+    {
+      "step": "plans quoted",
+      "aPlan": 1,
+      "bHeld": {
+        "plans": 1,
+        "wallet": "0",
+        "treasury": "30000000"
+      },
+      "bNote": "A quote to review. Nothing is borrowed, moved or reserved until you sign each step yourself. 3 USDC of your cash is held for other approved plans and not counted here.",
+      "bridgeRoutes": [
+        {
+          "route": "bridge:base-wallet",
+          "usable": true
+        },
+        {
+          "route": "solana-wallet",
+          "usable": false,
+          "why": [
+            "Link a Solana wallet first."
+          ]
+        }
+      ]
+    },
+    {
+      "step": "check",
+      "check": "the app has no receipt for the outside reservation yet"
+    },
+    {
+      "step": "check",
+      "check": "but the chain already shows 3 reserved"
+    },
+    {
+      "step": "check",
+      "check": "one index pass recorded it as a receipt from the chain"
+    },
+    {
+      "step": "check",
+      "check": "a second pass records nothing new"
+    },
+    {
+      "step": "event index",
+      "pass": {
+        "from": 6477640,
+        "to": 6477651,
+        "events": 4,
+        "receipts": 1,
+        "woke": 1
+      },
+      "receipt": {
+        "kind": "reserve",
+        "txHash": "e6a36d7d398ab9e2fb4e731e862fcfe9d103ec3dd9d5982c238c26cd4cce26f2",
+        "amount": "3",
+        "ledger": 6477651,
+        "by": "chain",
+        "planId": "624a974c-c3e4-4634-b8a5-9f2ed56332b2",
+        "at": "2026-12-27T22:51:59.275Z"
+      }
+    },
+    {
+      "step": "check",
+      "check": "the hold is gone once A's cash is reserved on chain"
+    },
+    {
+      "step": "check",
+      "check": "B still sees exactly 1 USDC: counted once, not twice"
+    },
+    {
+      "step": "both intents cancelled; treasury withdrawn",
+      "tx": "33f71ab1b097b96d0071027e25b817a09f11931d1d51d2b8fbb43487a800d2bf"
+    }
+  ]
+}

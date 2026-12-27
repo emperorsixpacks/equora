@@ -4,12 +4,13 @@ import { cctp } from "../../../packages/config/src/index";
 import { fromRaw } from "../../../packages/credit/src/index";
 import { fromCctp, grossForNet, interest30d, toCctp, type FundingRoute } from "../../../packages/credit/src/funding";
 import type { Router } from "../../../packages/credit/src/service";
-import { chains } from "./bridge";
+import { bridgeEnv, chains } from "./bridge";
 import { creditEnv } from "./credit";
 import { adapter } from "./server";
 import { debtGate, xoxno } from "./xoxno";
 import { SPOKE, fmt7, fmtWad } from "../../../packages/lending/src/xoxno";
 const usd6 = (raw: bigint) => formatUnits(raw, 6);
+const NO_BASE = "0x0000000000000000000000000000000000000000";
 const now = () => new Date().toISOString();
 
 /** An account on testnet cannot receive mainnet loan proceeds. Said plainly on every mainnet route. */
@@ -39,6 +40,29 @@ export function fundingRouter(o: { owner: string; base: Address; solana?: string
           inApp: true, source: "Stellar RPC, USDC balance", observedAt: now(),
         };
       })().catch((e) => failed("wallet", "Deposit from your Stellar wallet", "WALLET", `Stellar ${creditEnv}`, "Stellar RPC", e)),
+
+      // 1b. The owner's own USDC on Base or Solana, bridged with Circle CCTP: cash, no debt.
+      ...(["base", "solana"] as const).map((chain) => (async (): Promise<FundingRoute> => {
+        const id = `${chain}-wallet`, name = chain === "base" ? "Base" : "Solana";
+        const net6 = cctp[bridgeEnv];
+        const from = chain === "base" ? net6.base.domain : net6.solana.domain;
+        const { gross, fee } = await grossForNet(cctpNet.raw6, (g) => chains.maxFee(from, net6.stellar.domain, g));
+        const linked = chain === "base" ? o.base !== NO_BASE : !!o.solana;
+        const have = !linked ? 0n : chain === "base" ? await chains.baseUsdcBalance(o.base) : (await chains.solanaUsdcAccount(o.solana!)).balance;
+        const network = `${name} ${bridgeEnv === "mainnet" ? "mainnet" : chain === "base" ? "Sepolia" : "devnet"} → Stellar`;
+        return {
+          id, label: `Bridge your own USDC from ${name} (Circle CCTP)`, settlement: "CCTP", network, debtFree: true,
+          netToAccount: fromCctp(gross - fee), gross: usd6(gross), fees: usd6(fee), borrowApy: null, interest30d: null,
+          steps: [`Send ${usd6(gross)} USDC from your ${name} wallet to your Stellar wallet on the Transfers page (Circle CCTP, about 15-20 minutes)`, "Deposit it into the intent from your Stellar wallet"],
+          risks: ["Your own USDC, not a loan.", "The bridge is asynchronous: the intent is funded only when the deposit lands.",
+            ...(cctpNet.excess7 > 0n ? [`Rounded up by ${fromRaw(cctpNet.excess7)} USDC to CCTP's 6 decimals.`] : [])],
+          blockers: [
+            ...(bridgeEnv !== creditEnv ? [`Transfers run on ${bridgeEnv}; your credit account is on ${creditEnv}.`] : []),
+            ...(!linked ? [`Link a ${name} wallet first.`] : have < gross ? [`Your ${name} wallet holds ${usd6(have)} USDC; ${usd6(gross)} is needed.`] : []),
+          ],
+          inApp: true, source: `${name} RPC, USDC balance; Circle fee API`, observedAt: now(),
+        };
+      })().catch((e) => failed(`${chain}-wallet`, `Bridge your own USDC from ${chain === "base" ? "Base" : "Solana"} (Circle CCTP)`, "CCTP", `${chain} → Stellar`, `${chain} RPC`, e))),
 
       // 2. Native Stellar borrowing on XOXNO, same network as the account: no bridge. Quoted from chain state.
       (async (): Promise<FundingRoute> => {

@@ -83,6 +83,8 @@ export interface OccurrenceRow {
 }
 export interface AgentStateRow { accountId: string; enabled: boolean; nextRunAt: string | null; wakeReason: string | null; lastRunAt: string | null; lastOutcome: string | null; leaseHolder: string | null; leaseExpiresAt: string | null }
 export interface TreasuryRunRow { id: string; accountId: string; trigger: string; outcome: string | null; snapshot: any; steps: any[]; startedAt: string; finishedAt: string | null; ms: number | null }
+export interface AlertRow { id: string; accountId: string; key: string; kind: string; severity: "info" | "warning" | "danger"; title: string; detail: string; firstAt: string; lastAt: string; seen: number; resolvedAt: string | null }
+export type AlertInput = Pick<AlertRow, "key" | "kind" | "severity" | "title" | "detail">;
 export interface ApprovalRow { id: string; accountId: string; intentRow: string; planId: string; status: "open" | "approved" | "rejected" | "superseded" | "closed"; summary: any; createdAt: string; resolvedAt: string | null }
 
 const iso = (v: any) => (v ? new Date(v).toISOString() : null);
@@ -100,6 +102,7 @@ const agentState = (r: any): AgentStateRow => ({
   leaseHolder: r.lease_holder, leaseExpiresAt: iso(r.lease_expires_at),
 });
 const treasuryRun = (r: any): TreasuryRunRow => ({ id: r.id, accountId: r.account_id, trigger: r.trigger, outcome: r.outcome, snapshot: r.snapshot, steps: r.steps, startedAt: iso(r.started_at)!, finishedAt: iso(r.finished_at), ms: r.ms });
+const alert = (r: any): AlertRow => ({ id: r.id, accountId: r.account_id, key: r.key, kind: r.kind, severity: r.severity, title: r.title, detail: r.detail, firstAt: iso(r.first_at)!, lastAt: iso(r.last_at)!, seen: r.seen, resolvedAt: iso(r.resolved_at) });
 const approval = (r: any): ApprovalRow => ({ id: r.id, accountId: r.account_id, intentRow: r.intent_row, planId: r.plan_id, status: r.status, summary: r.summary, createdAt: iso(r.created_at)!, resolvedAt: iso(r.resolved_at) });
 
 export function createCreditStore(connectionString: string, schemaPath = fileURLToPath(new URL("./schema.sql", import.meta.url))) {
@@ -340,6 +343,39 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
        ON CONFLICT (account_id) DO UPDATE SET enabled=$2, next_run_at=CASE WHEN $2 THEN now() ELSE NULL END, wake_reason=CASE WHEN $2 THEN 'started' ELSE NULL END RETURNING *`,
       [accountId, enabled]),
     /** Brings the next run forward (a confirmed deposit, run-now). Does nothing while the agent is off. */
+    /**
+     * Own cash promised to the owner's other approved plans and not yet moved: per plan, its chosen
+     * option's treasury and wallet legs minus the reservations and deposits already confirmed under it.
+     */
+    async planHolds(env: CreditEnv, owner: string, accountId: string, exceptIntentRow: string) {
+      const plans = (await pool.query(
+        `SELECT p.id, p.quote, p.chosen, l.account_id FROM funding_plans p
+           JOIN liquidity_intents l ON l.id = p.intent_row JOIN credit_accounts a ON a.id = l.account_id
+          WHERE a.env=$1 AND a.owner=$2 AND p.intent_row <> $3 AND p.status='approved' AND l.status='open'`, [env, owner, exceptIntentRow])).rows;
+      let treasury = 0n, wallet = 0n;
+      for (const p of plans) {
+        const legs: { kind: string; amount: string; source?: string }[] = (p.quote.options ?? []).find((o: any) => o.id === p.chosen)?.legs ?? [];
+        const done = Object.fromEntries((await pool.query("SELECT kind, COALESCE(sum(amount), 0) AS n FROM intent_receipts WHERE plan_id=$1 GROUP BY kind", [p.id])).rows.map((r) => [r.kind, BigInt(r.n)]));
+        const sum = (pred: (l: { kind: string; source?: string }) => boolean) => legs.filter(pred).reduce((t, l) => t + BigInt(l.amount), 0n);
+        const left = (planned: bigint, moved: bigint | undefined) => (planned - (moved ?? 0n) > 0n ? planned - (moved ?? 0n) : 0n);
+        // Treasury cash is held only within its own account; wallet USDC is the owner's, across accounts.
+        if (p.account_id === accountId) treasury += left(sum((l) => l.kind === "reserve_cash"), done.reserve);
+        wallet += left(sum((l) => l.kind === "deposit" && l.source === "wallet"), done.deposit);
+      }
+      return { treasury, wallet, plans: plans.length };
+    },
+    /** Every account contract on a network, for the event index. */
+    accountsIn: (env: CreditEnv) => many(account, "SELECT * FROM credit_accounts WHERE env=$1 ORDER BY created_at", [env]),
+    intentByChainId: (accountId: string, intentId: bigint) => one(intent, "SELECT * FROM liquidity_intents WHERE account_id=$1 AND intent_id=$2", [accountId, intentId.toString()]),
+    cursor: async (env: CreditEnv, scope: string) => ((await pool.query("SELECT ledger FROM chain_cursors WHERE env=$1 AND scope=$2", [env, scope])).rows[0]?.ledger as number | undefined) ?? null,
+    setCursor: (env: CreditEnv, scope: string, ledger: number) => pool.query(
+      `INSERT INTO chain_cursors (env, scope, ledger) VALUES ($1,$2,$3) ON CONFLICT (env, scope) DO UPDATE SET ledger=GREATEST(chain_cursors.ledger, EXCLUDED.ledger), updated_at=now()`, [env, scope, ledger]),
+    /** True only the first time this event is seen. */
+    addChainEvent: async (e: { env: CreditEnv; id: string; contract: string; ledger: number; txHash: string; name: string; intentId: bigint | null; data: unknown }) => ((await pool.query(
+      `INSERT INTO chain_events (env, id, contract, ledger, tx_hash, name, intent_id, data) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT (env, id) DO NOTHING`,
+      [e.env, e.id, e.contract, e.ledger, e.txHash, e.name, e.intentId?.toString() ?? null, JSON.stringify(e.data, (_, v) => (typeof v === "bigint" ? v.toString() : v))])).rowCount ?? 0) > 0,
+    chainEvents: (env: CreditEnv, contract: string, limit = 50) => pool.query(
+      "SELECT id, ledger, tx_hash, name, intent_id, data, observed_at FROM chain_events WHERE env=$1 AND contract=$2 ORDER BY ledger DESC, id DESC LIMIT $3", [env, contract, limit]).then((r) => r.rows),
     wakeAgent: (accountId: string, reason: string) => pool.query(
       "UPDATE agent_state SET next_run_at=now(), wake_reason=$2 WHERE account_id=$1 AND enabled", [accountId, reason]),
     /** Accounts due a run, oldest first. */
@@ -389,6 +425,20 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
     closeApprovals: (intentRow: string, status: "closed" | "approved") => pool.query(
       "UPDATE agent_approvals SET status=$2, resolved_at=now() WHERE intent_row=$1 AND status='open'", [intentRow, status]),
 
+    /**
+     * The agent's current alerts for one account, deduplicated by key. Present keys are opened or
+     * refreshed (a resolved one reopens and counts again); open keys not present are resolved.
+     */
+    async syncAlerts(accountId: string, current: AlertInput[]) {
+      for (const x of current) await pool.query(
+        `INSERT INTO agent_alerts (account_id, key, kind, severity, title, detail) VALUES ($1,$2,$3,$4,$5,$6)
+         ON CONFLICT (account_id, key) DO UPDATE SET severity=EXCLUDED.severity, title=EXCLUDED.title, detail=EXCLUDED.detail, last_at=now(),
+           seen = agent_alerts.seen + CASE WHEN agent_alerts.resolved_at IS NULL THEN 0 ELSE 1 END, resolved_at=NULL`,
+        [accountId, x.key, x.kind, x.severity, x.title, x.detail]);
+      await pool.query("UPDATE agent_alerts SET resolved_at=now() WHERE account_id=$1 AND resolved_at IS NULL AND NOT (key = ANY($2::text[]))", [accountId, current.map((x) => x.key)]);
+    },
+    alerts: (accountId: string, limit = 20) => many(alert,
+      "SELECT * FROM agent_alerts WHERE account_id=$1 ORDER BY (resolved_at IS NULL) DESC, last_at DESC LIMIT $2", [accountId, limit]),
     addReport: (accountId: string, day: string, report: unknown) => pool.query(
       "INSERT INTO treasury_reports (account_id, day, report) VALUES ($1,$2,$3) ON CONFLICT (account_id, day) DO UPDATE SET report=EXCLUDED.report, created_at=now()", [accountId, day, JSON.stringify(report)]),
     reports: async (accountId: string, limit = 7) => (await pool.query(

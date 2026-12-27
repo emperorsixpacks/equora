@@ -62,3 +62,36 @@ describe("plan", () => {
     expect(planHash(plan(base({ walletUsdc: 9n * U })))).not.toBe(planHash(plan(base({ walletUsdc: U }))));
   });
 });
+
+describe("own USDC on another chain", () => {
+  const baseWallet = (net: bigint, o: Partial<FundingRoute> = {}) => route("base-wallet", net, { settlement: "CCTP", debtFree: true, borrowApy: null, interest30d: null, fees: "0.01", network: "Base Sepolia → Stellar", ...o });
+  it("bridges the owner's own Base USDC before any loan, with no new debt", () => {
+    const input = base({ walletUsdc: U });
+    const p = plan({ ...input, routes: [route("xoxno", 2n * U), baseWallet(2n * U)] });
+    expect(p.recommended).toBe("bridge:base-wallet");
+    const o = p.options.find((x) => x.id === "bridge:base-wallet")!;
+    expect(o.newDebt).toBe(0n);
+    expect(o.legs.map((l) => [l.kind, l.amount])).toEqual([["reserve_cash", 2n * U], ["deposit", U], ["bridge", 2n * U], ["deposit", 2n * U]]);
+    expect(o.legs.some((l) => l.kind === "borrow")).toBe(false);
+  });
+  it("excludes a bridge that cannot deliver enough, with the reason", () => {
+    const p = plan({ ...base(), routes: [baseWallet(U, { blockers: ["Your Base wallet holds 1 USDC; 3 is needed."] })] });
+    expect(p.options.some((o) => o.id === "bridge:base-wallet")).toBe(false);
+    expect(p.excluded.find((e) => e.routeId === "base-wallet")!.reasons[0]).toMatch(/Base wallet holds/);
+  });
+});
+
+describe("holds across plans", () => {
+  it("does not count cash another approved plan is about to use", () => {
+    const free = plan(base({ walletUsdc: 10n * U }));
+    expect(free.options.find((o) => o.id === "own-funds")!.legs.map((l) => [l.kind, l.amount])).toEqual([["reserve_cash", 2n * U], ["deposit", 3n * U]]);
+    const held = plan(base({ walletUsdc: 10n * U, holds: { treasury: 2n * U, wallet: 8n * U } }));
+    const own = held.options.find((o) => o.id === "own-funds")!;
+    expect(own.legs.map((l) => [l.kind, l.amount])).toEqual([["deposit", 2n * U]]);
+    expect(own.uncovered).toBe(3n * U);
+    expect(held.note).toMatch(/No route covers/);
+  });
+  it("asks lenders only for what the held-back cash leaves", () => {
+    expect(borrowNeed(base({ walletUsdc: 10n * U, holds: { treasury: 2n * U, wallet: 8n * U } }))).toBe(3n * U);
+  });
+});

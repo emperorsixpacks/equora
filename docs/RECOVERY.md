@@ -21,8 +21,13 @@ is `contracts/credit-account/src/lib.rs`.
 | Read an intent | `get_intent --intent_id N`, `preview_settlement --intent_id N` | Its state, reservation, deadline, and the reason it cannot settle now (`blocker`, 0 if it can). |
 | Free an intent's cash | `cancel_intent --intent_id N` | Owner only, any unsettled intent. Its reservation returns to free cash and its budget commitment is released. Nothing is paid. |
 | Free a dead intent's cash | `release_intent --intent_id N` | Anyone, once the intent can never settle: past its deadline, or its grant revoked, expired or changed, or the account policy changed. Nothing is paid. |
-| Stop all agents now | `set_account_policy --expected_revision <r> --paused true --floor <f> --window_cap <c>` | Read `get_policy` first for `revision`, `floor` and `window_cap`, and pass them back unchanged. |
+| Stop all agents now | `set_account_policy --expected_revision <r> --paused true --floor <f> --window_cap <c>` | Read `get_policy` first for `revision`, `floor` and `window_cap`, and pass them back unchanged. The console's **Pause on chain** button signs this same call. |
 | Stop one agent | `revoke_grant --grant_id <id> --expected_revision <r>` | Permanent. `r` is the grant's `revision` from `get_grant`. |
+
+If an account sits untouched long enough for its storage to be archived, nothing is lost: on Protocol 23 the
+network restores archived entries when the next call touches them, and every write extends their lifetime again
+(`an_archived_account_comes_back_exactly_as_it_was` in the contract tests). Older RPC clients may need to simulate
+the call first so the restore is included.
 
 ```sh
 stellar contract invoke --id <ACCOUNT_CONTRACT> --source <you> --network testnet -- get_account

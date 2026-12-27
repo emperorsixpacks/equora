@@ -12,7 +12,7 @@
 import { randomUUID } from "node:crypto";
 import { CreditError, allows, digest, fromRaw, toRaw, validAccount } from "./index";
 import type { CreditService, Router } from "./service";
-import type { AccountRow, ObligationRow, OccurrenceRow } from "./store";
+import type { AccountRow, AlertInput, ObligationRow, OccurrenceRow } from "./store";
 import {
   ROUTES, assess, dueDates, obligationMessage, occurrenceKey, policyFromJson, policyJson, policyMessage, validatePolicy, verifyStellarMessage,
   type Action, type OperatingPolicy, type Snapshot,
@@ -33,6 +33,27 @@ export interface AgentDeps {
 }
 
 type Step = { at: string; action: string; occurrence?: string; ok: boolean; detail: string; tx?: string };
+
+/**
+ * Why the agent may not be doing its job, in plain codes: its clock stopped, its last run failed, a run
+ * is stuck past its lease, the chain could not be read, the account is paused on chain, or no live grant
+ * can settle. Empty means healthy. Only meaningful while the agent is on.
+ */
+export function degradedReasons(o: {
+  state: { enabled: boolean; nextRunAt: string | null; lastOutcome: string | null; leaseHolder: string | null; leaseExpiresAt: string | null };
+  running: boolean; intervalSecs: number; chainRead: boolean; paused: boolean; liveGrant: boolean; now?: number;
+}): string[] {
+  if (!o.state.enabled) return [];
+  const now = o.now ?? Date.now();
+  const out: string[] = [];
+  if (o.state.nextRunAt && Date.parse(o.state.nextRunAt) < now - Math.max(180, 3 * o.intervalSecs) * 1000) out.push("CLOCK_STOPPED");
+  if (o.state.lastOutcome === "FAILED_RECOVERABLE") out.push("LAST_RUN_FAILED");
+  if (o.state.leaseHolder && o.state.leaseExpiresAt && !o.running) out.push("RUN_INTERRUPTED");
+  if (!o.chainRead) out.push("CHAIN_UNREADABLE");
+  if (o.paused) out.push("ACCOUNT_PAUSED");
+  if (!o.liveGrant) out.push("NO_LIVE_GRANT");
+  return out;
+}
 
 function label(v: unknown, what: string) {
   const s = typeof v === "string" ? v.trim() : "";
@@ -81,6 +102,7 @@ export function createTreasuryAgent(d: AgentDeps) {
     let policy: OperatingPolicy | null = null;
     let outcome = "NO_ACTION";
     let snapshot: unknown = null;
+    let seenGrants: Snapshot["grants"] | null = null;
     try {
       const pRow = await store.activePolicy(a.id);
       if (!pRow) { outcome = "NO_POLICY"; return { outcome }; }
@@ -94,6 +116,7 @@ export function createTreasuryAgent(d: AgentDeps) {
       const [acct, grantRows] = await Promise.all([credit.account(a.contract), store.grants(a.id)]);
       const grants: Snapshot["grants"] = {};
       for (const g of grantRows) grants[g.id] = g.grantId && g.status !== "pending" ? await credit.grant(a.contract, g.grantId).then((v) => (v ? { ...v, id: g.grantId! } : null)) : null;
+      seenGrants = grants;
       const intents: Snapshot["intents"] = {};
       for (const o of live) {
         if (!o.intentRow) continue;
@@ -142,10 +165,44 @@ export function createTreasuryAgent(d: AgentDeps) {
       return { outcome, steps };
     } finally {
       await store.finishTreasuryRun(run.id, { outcome, snapshot, steps, ms: Date.now() - startedAt.getTime() });
+      if (outcome !== "FENCED") await syncAlerts(a, outcome, steps, seenGrants).catch(() => {});
       // A settlement or reservation usually unlocks the next step: look again soon rather than in a full interval.
       const next = outcome === "ACTED" ? 15 : policy?.intervalSecs ?? 300;
       await store.finishLease(a.id, fence, outcome, next, startedAt);
     }
+  }
+
+  /**
+   * Owner-visible alerts from the state this run left behind, deduplicated by key in the store: a
+   * shortage per intent and amount, a blocked payment per reason, a grant ending before a payment is
+   * due, and a failed run. A run that failed keeps the alerts it could not re-check.
+   */
+  async function syncAlerts(a: AccountRow, outcome: string, steps: Step[], grants: Snapshot["grants"] | null) {
+    const out: AlertInput[] = [];
+    if (outcome === "FAILED_RECOVERABLE" || !grants) {
+      const kept = (await store.alerts(a.id, 50)).filter((x) => !x.resolvedAt && x.kind !== "run-failed");
+      out.push(...kept.map(({ key, kind, severity, title, detail }) => ({ key, kind, severity, title, detail })));
+      const why = [...steps].reverse().find((x) => !x.ok)?.detail ?? "unknown error";
+      out.push({ key: "run-failed", kind: "run-failed", severity: "warning", title: "The agent's last run failed", detail: `${why}. It retries on schedule; nothing was assumed done.` });
+      return store.syncAlerts(a.id, out);
+    }
+    const obligations = new Map((await store.obligations(a.id)).map((o) => [o.id, o]));
+    for (const ap of await store.approvals(a.id, "open")) {
+      const s = ap.summary ?? {};
+      out.push({ key: `shortfall:${ap.intentRow}:${s.missing}`, kind: "shortfall", severity: "warning", title: `${s.missing} USDC short for ${s.obligation}`, detail: `Due by ${new Date(Number(s.deadline) * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC. Review the funding plan; nothing moves until you sign.` });
+    }
+    const now = Date.now();
+    for (const o of await store.liveOccurrences(a.id)) {
+      const ob = obligations.get(o.obligationId);
+      if (!ob) continue;
+      if (o.status === "blocked") out.push({ key: `blocked:${o.id}:${o.reason}`, kind: "blocked", severity: "danger", title: `${ob.label} cannot be paid`, detail: `${(o.reason ?? "BLOCKED").toLowerCase().replaceAll("_", " ")}. Fix the grant or pause the bill.` });
+      const g = grants[ob.grantRow];
+      const until = g ? Number(g.terms.validUntil) * 1000 : null;
+      if (until !== null && o.status !== "blocked" && until < Date.parse(o.dueAt) + ob.graceMinutes * 60_000)
+        out.push({ key: `grant-ending:${ob.grantRow}:${until}`, kind: "grant-ending", severity: until < now ? "danger" : "warning", title: "The agent's grant ends before a bill is due", detail: `It ends ${new Date(until).toISOString().slice(0, 10)}; ${ob.label} is due ${o.dueAt.slice(0, 10)}. Give the agent a new grant.` });
+    }
+    // One per key, so two payments under one ending grant raise one alert.
+    return store.syncAlerts(a.id, [...new Map(out.map((x) => [x.key, x])).values()]);
   }
 
   /** One action, with its effect read back from chain. Returns what it amounted to. */
@@ -292,13 +349,22 @@ export function createTreasuryAgent(d: AgentDeps) {
     async view(owner: string, id: string) {
       const a = await ownAccount(owner, id);
       await schedule(a, await store.obligations(a.id));
-      const [state, policy, obligations, approvals, runs, reports, grants] = await Promise.all([
-        store.agentState(a.id), store.activePolicy(a.id), store.obligations(a.id), store.approvals(a.id), store.treasuryRuns(a.id, 15), store.reports(a.id, 3), store.grants(a.id),
+      const [state, policy, obligations, approvals, runs, reports, grants, alerts] = await Promise.all([
+        store.agentState(a.id), store.activePolicy(a.id), store.obligations(a.id), store.approvals(a.id), store.treasuryRuns(a.id, 15), store.reports(a.id, 3), store.grants(a.id), store.alerts(a.id),
       ]);
-      const chainGrants = await Promise.all(grants.filter((g) => g.grantId).map(async (g) => ({ row: g, chain: await credit.grant(a.contract, g.grantId!) })));
+      const chainGrants = await Promise.all(grants.filter((g) => g.grantId).map(async (g) => ({ row: g, chain: await credit.grant(a.contract, g.grantId!).catch(() => undefined) })));
+      const acct = await credit.account(a.contract).catch(() => null);
+      const p = policy && policyFromJson(policy.policy);
+      const running = !!state.leaseHolder && !!state.leaseExpiresAt && Date.parse(state.leaseExpiresAt) > Date.now();
       return {
         network,
-        state: { enabled: state.enabled, nextRunAt: state.nextRunAt, lastRunAt: state.lastRunAt, lastOutcome: state.lastOutcome, running: !!state.leaseHolder && !!state.leaseExpiresAt && Date.parse(state.leaseExpiresAt) > Date.now(), wakeReason: state.wakeReason },
+        state: {
+          enabled: state.enabled, nextRunAt: state.nextRunAt, lastRunAt: state.lastRunAt, lastOutcome: state.lastOutcome, running, wakeReason: state.wakeReason,
+          paused: acct?.policy.paused ?? null,
+          degraded: degradedReasons({ state, running, intervalSecs: p?.intervalSecs ?? 300, chainRead: !!acct && chainGrants.every((g) => g.chain !== undefined), paused: acct?.policy.paused ?? false,
+            liveGrant: chainGrants.some(({ row, chain: g }) => row.status === "active" && g && g.status !== "Revoked" && Number(g.terms.validUntil) * 1000 > Date.now() && allows(g.terms, "settle")) }),
+        },
+        alerts: alerts.map(({ id, kind, severity, title, detail, firstAt, lastAt, seen, resolvedAt }) => ({ id, kind, severity, title, detail, firstAt, lastAt, seen, resolvedAt })),
         policy: policy && { id: policy.id, revision: policy.revision, approvedAt: policy.approvedAt, ...policyJson(policyFromJson(policy.policy)) },
         authority: chainGrants.map(({ row, chain: g }) => ({
           grant: row.id, label: row.label, grantId: row.grantId, status: g?.status === "Revoked" ? "revoked" : row.status,
@@ -380,6 +446,14 @@ export function createTreasuryAgent(d: AgentDeps) {
       return store.setObligation(row.id, "paused");
     },
 
+    /** Asks for a run on the next clock tick. It does nothing itself; the scheduler acts within the signed policy. */
+    async wake(owner: string, id: string, reason: string) {
+      const a = await ownAccount(owner, id);
+      const s = await store.agentState(a.id);
+      if (!s.enabled) throw new CreditError("AGENT_OFF", "The agent is off. Start it on the Accounts page.");
+      await store.wakeAgent(a.id, reason);
+      return { queued: true, nextRunAt: (await store.agentState(a.id)).nextRunAt };
+    },
     async start(owner: string, id: string) {
       const a = await ownAccount(owner, id);
       if (!(await store.activePolicy(a.id))) throw new CreditError("NO_POLICY", "Approve an operating policy first.");

@@ -279,7 +279,8 @@ function AccountView({ d, busy, explorer, ownerAction, pay, run, sign, refresh }
       </Section>
 
       <Section id="agent" title="Treasury agent" lede="Give it a policy and a list of bills. On schedule it opens each bill as an intent, sets free cash aside, and settles once funded. When cash is short it asks you, with an exact plan. It never borrows.">
-        <AgentConsole accountId={d.id} grants={d.grants} known={d.recipients} explorer={(h) => explorer("tx", h)} onChange={refresh} />
+        <AgentConsole accountId={d.id} grants={d.grants} known={d.recipients} explorer={(h) => explorer("tx", h)} onChange={refresh}
+          setPaused={(paused) => ownerAction("policy-drafts", { paused }, paused ? "Paused on chain. No agent key can act until you resume." : "Resumed. Agents can act again within their grants.")} />
       </Section>
 
       <Section id="receipts" title="Receipts" lede="Every payment request, paid or refused, with the reason and the Stellar transaction.">

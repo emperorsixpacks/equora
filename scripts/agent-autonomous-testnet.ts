@@ -157,6 +157,7 @@ if (phase === 1) {
   const i = await ok(`${base}/intents/${o.intent}`);
   expect(i.by === "agent" && i.chain.phase === "PARTIALLY_FUNDED" && i.chain.reserved === "2" && i.chain.remaining === "3", "agent opened 5 USDC, reserved 2 of free cash, 3 missing");
   expect(ap.missing === "3" && ap.options.length > 0, `one approval for exactly 3 USDC with ${ap.options.length} option(s)`);
+  expect(v.alerts.filter((x: any) => !x.resolvedAt && x.kind === "shortfall").length === 1, "one open shortfall alert");
   note("agent acted on chain", { openTx: i.openTx, reserveTx: i.receipts.find((r: any) => r.kind === "reserve")?.txHash, approval: ap.id, recommended: ap.recommended, options: ap.options });
 
   // Duplicate triggers in parallel.
@@ -164,6 +165,7 @@ if (phase === 1) {
   v = await view();
   expect((await intentsOf()).length === 1, "four parallel triggers: still one intent");
   expect(v.approvals.filter((a: any) => a.status === "open").length === 1, "still one open approval");
+  expect(v.alerts.filter((x: any) => x.kind === "shortfall").length === 1 && v.alerts.find((x: any) => x.kind === "shortfall").seen === 1, "the repeated runs raised the shortfall alert once");
   writeFileSync(STATE, JSON.stringify({ ...S, log }, null, 2));
   console.log(`\nPhase 1 done. Restart the web app, then run phase 2. State: ${STATE}`);
 } else {
@@ -196,6 +198,7 @@ if (phase === 1) {
   expect(done.status === "settled" && done.receipts.filter((r: any) => r.kind === "settle").length === 1, "settled once");
   expect(Number(after) - Number(before) === 5, `vendor received exactly 5 USDC (${before} → ${after})`);
   expect(v.approvals.find((a: any) => a.id === S.approval).status !== "open", "the approval closed itself");
+  expect(v.alerts.filter((x: any) => !x.resolvedAt).length === 0, "the shortfall alert resolved itself once paid");
   note("settled by the grant's key, with no owner signature", { settleTx: done.settleTx });
 
   await Promise.all([tick(), tick(), call(`${S.base}/agent/run-now`, {})]);
@@ -214,7 +217,9 @@ if (phase === 1) {
   const o2 = occ(v, bd.draft);
   expect(!o2.intent || (await ok(`${S.base}/intents/${o2.intent}`)).chain?.state !== "Open", "no intent was opened for the second bill");
   expect((await intentsOf()).length === 1 && (await usdcOf(S.vendor)) === after, "after revoke: nothing opened, nothing paid");
-  note("second bill blocked after revoke", { status: o2.status, reason: o2.reason });
+  expect(v.alerts.some((x: any) => !x.resolvedAt && x.kind === "blocked" && x.severity === "danger"), "a blocked-payment alert is open");
+  expect(v.state.degraded.includes("NO_LIVE_GRANT"), "the console shows the agent degraded: no live grant");
+  note("second bill blocked after revoke", { status: o2.status, reason: o2.reason, alerts: v.alerts.filter((x: any) => !x.resolvedAt).map((x: any) => x.title), degraded: v.state.degraded });
 
   const report = v.reports[0];
   writeFileSync(EVIDENCE, JSON.stringify({

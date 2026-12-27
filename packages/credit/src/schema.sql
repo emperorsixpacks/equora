@@ -300,6 +300,24 @@ CREATE TABLE IF NOT EXISTS agent_approvals (
 );
 CREATE INDEX IF NOT EXISTS agent_approvals_account ON agent_approvals (account_id, status);
 
+-- Agent alerts, one row per subject: the key is kind + subject + revision or status, so a repeat
+-- only bumps last_at and seen. A condition that clears is resolved; if it returns it reopens.
+CREATE TABLE IF NOT EXISTS agent_alerts (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  account_id  uuid NOT NULL REFERENCES credit_accounts (id),
+  key         text NOT NULL,
+  kind        text NOT NULL,
+  severity    text NOT NULL CHECK (severity IN ('info', 'warning', 'danger')),
+  title       text NOT NULL,
+  detail      text NOT NULL,
+  first_at    timestamptz NOT NULL DEFAULT now(),
+  last_at     timestamptz NOT NULL DEFAULT now(),
+  seen        integer NOT NULL DEFAULT 1,
+  resolved_at timestamptz,
+  UNIQUE (account_id, key)
+);
+CREATE INDEX IF NOT EXISTS agent_alerts_open ON agent_alerts (account_id) WHERE resolved_at IS NULL;
+
 -- One deterministic in-app report per account per UTC day.
 CREATE TABLE IF NOT EXISTS treasury_reports (
   account_id  uuid NOT NULL REFERENCES credit_accounts (id),
@@ -308,3 +326,26 @@ CREATE TABLE IF NOT EXISTS treasury_reports (
   created_at  timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (account_id, day)
 );
+
+-- Contract-event index. One checkpoint per network: the last ledger fully read for every account
+-- contract. Events are stored once by their RPC id; steps signed outside the app become receipts.
+CREATE TABLE IF NOT EXISTS chain_cursors (
+  env        text NOT NULL,
+  scope      text NOT NULL,
+  ledger     integer NOT NULL,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (env, scope)
+);
+CREATE TABLE IF NOT EXISTS chain_events (
+  env         text NOT NULL,
+  id          text NOT NULL,
+  contract    text NOT NULL,
+  ledger      integer NOT NULL,
+  tx_hash     text NOT NULL,
+  name        text NOT NULL,
+  intent_id   numeric(20, 0),
+  data        jsonb NOT NULL,
+  observed_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (env, id)
+);
+CREATE INDEX IF NOT EXISTS chain_events_contract ON chain_events (env, contract, ledger);
