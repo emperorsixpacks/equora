@@ -1,0 +1,117 @@
+{
+  "observedAt": "2026-12-27T12:41:01.584Z",
+  "network": "stellar-testnet",
+  "app": "local dev server",
+  "contract": "CBOLRNUQV5FJLYAZXQ4GEFJFTIEJ5IU2JL2SIDMDSZY7RUMVFLSNSCHL",
+  "xoxnoAccount": "431",
+  "note": "Owner-signed steps signed by the throwaway owner key in place of a wallet. The loan is real XOXNO testnet debt, opened and closed by the owner; settlement signed by the grant's sealed key.",
+  "steps": [
+    {
+      "step": "treasury ready",
+      "contract": "CBOLRNUQV5FJLYAZXQ4GEFJFTIEJ5IU2JL2SIDMDSZY7RUMVFLSNSCHL",
+      "cash": "2.5",
+      "floor": "0.5"
+    },
+    {
+      "step": "intent opened",
+      "intentId": "1",
+      "tx": "04b66f48414c52051860a0cac72599de97abbd5d6833ae3ac11971ef55329e77",
+      "digest": "6bc92eac0a164165613bafbd8609fbee87828b7d25dbdcc78e05e6fea76d8abd"
+    },
+    {
+      "step": "plan quoted",
+      "revision": 1,
+      "hash": "fb62f597a23ef6e9b97eec387291ef710ddc0bc149f8179474446e946e1c65a6",
+      "recommended": "borrow:xoxno",
+      "legs": [
+        "reserve_cash 2 (treasury)",
+        "borrow 3",
+        "deposit 3 (borrow:xoxno)"
+      ],
+      "newDebt": "3",
+      "borrowApy": 0.015529185405118709,
+      "interest30d": "0.0038291",
+      "risks": [
+        "Variable rate.",
+        "XOXNO can liquidate your XLM if its price falls to about $0.0539; Equora cannot stop that.",
+        "Projected health factor 2.15 under Equora's 35% cap."
+      ],
+      "alternatives": [
+        {
+          "id": "own-funds",
+          "leavesMissing": "3",
+          "newDebt": "0"
+        },
+        {
+          "id": "borrow:xoxno",
+          "leavesMissing": "0",
+          "newDebt": "3"
+        }
+      ],
+      "excluded": [
+        {
+          "route": "base-morpho",
+          "why": [
+            "Your credit account is on Stellar testnet; this loan is on mainnet, so its USDC cannot reach it.",
+            "exceeds the market's liquidation LTV",
+            "exceeds Equora's LTV cap"
+          ]
+        },
+        {
+          "route": "solana-kamino",
+          "why": [
+            "Your credit account is on Stellar testnet; this loan is on mainnet, so its USDC cannot reach it.",
+            "Link a Solana wallet first.",
+            "Kamino borrowing is switched off on this deployment.",
+            "the price is 40 minutes old"
+          ]
+        }
+      ]
+    },
+    {
+      "step": "owner approved plan revision",
+      "plan": "8443465d-909c-4f98-9cae-df9b49dd014b",
+      "option": "borrow:xoxno"
+    },
+    {
+      "step": "treasury cash reserved",
+      "tx": "374e8cce1e1c151e51db1ff632001e916fc2e671d3123f949ae25c2692507b2c",
+      "reserved": "2"
+    },
+    {
+      "step": "owner supplied XLM to XOXNO",
+      "xlm": "75.1102031",
+      "tx": "27e7f6a8b16027e1a2c1750fe027787134323391dc3652f4adaacfa661f7537c",
+      "xoxnoAccount": "431"
+    },
+    {
+      "step": "owner borrowed 3 USDC on XOXNO to their own wallet",
+      "tx": "de11ebeaf1a5d161f9f41945b98055dd60535deb062915e14f33de9b3c30cf2f",
+      "xoxnoAccount": "431",
+      "debtUsdc": "3",
+      "collateralXlm": "75.1102032",
+      "health": "2.18"
+    },
+    {
+      "step": "borrowed USDC deposited into the intent: FUNDED",
+      "tx": "012c7ab361d22b47219806b656624e88dd428a53aae316dad1bfa82e291e1fe2",
+      "reserved": "5"
+    },
+    {
+      "step": "delegate settled exactly 5 USDC",
+      "tx": "94a1e6579347f61820f4bc4859565fe9f9696283d80d447ee42985d0e4a67ea9"
+    },
+    {
+      "step": "owner repaid the XOXNO loan in full",
+      "tx": "638d34d201b237c7b6899a9372d4a8eb4ff3d5a8dc51368ff7f5394227d0d3fb"
+    },
+    {
+      "step": "owner withdrew all XLM collateral",
+      "tx": "3bbc20a1ce285a2fdd38a5638e17cc6c5d50926db145b9287844d31130ac08b6"
+    },
+    {
+      "step": "owner withdrew the treasury floor",
+      "tx": "06d0f592d25e256303504e62f8b1ee64b1f1e5d20aa32d1ec6924c3b518c3eab"
+    }
+  ]
+}

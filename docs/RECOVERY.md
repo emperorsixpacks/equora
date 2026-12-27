@@ -113,7 +113,8 @@ Every claim in `evidence/` names a real testnet transaction. Open it on
 - `testnet-intents.json`: a 5 USDC intent reserved 2 + 3, settled once by the delegate, every refusal, a
   third-party release after revocation and an owner cancel. `testnet-intent-service.json`,
   `testnet-intent-api.json` and `testnet-intent-agent.json` run the same flow through the service, the HTTP API
-  and the assistant.
+  and the assistant. `testnet-intent-loan.json` funds 3 of the 5 with a XOXNO loan to the owner's wallet, settles,
+  then repays the loan in full and withdraws the XLM.
 - `testnet-shortfall.json`: a short payment, its funding proposal and the owner's top-up.
 - `testnet-xoxno.json`: supply, borrow, top-up, payment, full repay and full withdraw on XOXNO.
 - `testnet-risk.json`: an off-app revocation, signer recovery, a stale read, and XOXNO stress.

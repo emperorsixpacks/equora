@@ -13,7 +13,7 @@ and at a live testnet run in `evidence/`.
 | **EQ4-03** Intent API and UI on the Accounts console: draft, open, reserve, deposit, plan, approve, settle, cancel, release, receipts, live chain figures | `packages/credit/src/intents.ts`, `apps/web/app/api/credit-accounts/[id]/[...action]/route.ts`, `apps/web/components/intents.tsx` | `evidence/testnet-intent-api.json` (HTTP, signed in with both wallets) |
 | **EQ4-04** Delegated settlement with the grant's sealed key, allowlisted to `settle_intent`/`release_intent` for that one intent; claimed once in the database, one-shot on chain | `packages/credit/src/index.ts` (`delegateIntent`, `assertOnlyDelegateCall`) | `evidence/testnet-intent-service.json`, `testnet-intent-api.json` |
 | **EQ4-05** Deterministic planner: treasury cash, then the owner's Stellar wallet, then at most one borrow leg; hashed immutable revisions; exclusions with reasons; approval bound to the hash | `packages/credit/src/planner.ts` | 6 unit tests; live plan in `testnet-intent-api.json` quoting XOXNO and excluding Base and Kamino with reasons |
-| **EQ4-06** XOXNO as the native borrow leg (owner signs supply/borrow; proceeds deposited into the intent) | `apps/web/lib/funding.ts`, `apps/web/components/intents.tsx` | XOXNO itself: `evidence/testnet-xoxno.json`. In a plan: quoted as executable in `testnet-intent-api.json`. A loan-funded intent was **not** run end to end. |
+| **EQ4-06** XOXNO as the native borrow leg (owner signs supply/borrow; proceeds deposited into the intent) | `apps/web/lib/funding.ts`, `apps/web/components/intents.tsx` | XOXNO itself: `evidence/testnet-xoxno.json`. In a plan: quoted as executable in `testnet-intent-api.json`. Loan-funded end to end: `evidence/testnet-intent-loan.json` (plan → approve → reserve 2 → borrow 3 on XOXNO → deposit 3 → delegate settles → repay in full, XLM withdrawn). |
 | **EQ4-07** Base Morpho and Kamino routes kept, read live, and shown honestly as excluded for a testnet treasury | `apps/web/lib/funding.ts` | `testnet-intent-api.json` exclusions |
 | **EQ4-08** Funding state: plan revisions (quoted → approved → completed or superseded), per-step receipts read back from chain, settlement reconciliation after a crash or unknown result | `packages/credit/src/intents.ts`, `store.ts`, `schema.sql` | service and API runs; monitor tests |
 | **EQ4-09** Agent tools `get_liquidity_intents`, `draft_liquidity_intent`, `quote_funding_plan`, `settle_intent`; shortage, ready, blocked and releasable findings in the monitor; intent cards in chat | `apps/web/lib/agent-tools.ts`, `packages/credit/src/monitor.ts`, `apps/web/components/agent-chat.tsx` | `evidence/testnet-intent-agent.json` (live Groq run, including an injection attempt); 5 monitor tests |
@@ -28,8 +28,6 @@ and at a live testnet run in `evidence/`.
   Base and Solana appear only as borrow routes, bridged with CCTP.
 - **Delegate-opened and delegate-reserved intents.** The contract allows both. The app has only the owner open and
   fund intents, which the V4 cut rule permits.
-- **A loan-funded intent end to end.** It has not been run. XOXNO borrowing and the deposit step are each proven,
-  but not chained inside one intent run.
 - **Mainnet.** The intent wasm is installed on testnet only (`TESTNET_WASM` in `packages/credit/src/setup.ts`).
   Mainnet needs `CREDIT_MAINNET_WASM_HASH` and the pilot gates.
 - **Accounts made before intents** run the old wasm. They keep grants and payments, but cannot hold intents.
