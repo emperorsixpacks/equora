@@ -7,12 +7,15 @@ import { fundingRouter } from "./funding";
 import { monitor } from "./monitor";
 
 type Detail = Awaited<ReturnType<CreditService["detail"]>>;
+type IntentV = Awaited<ReturnType<CreditService["intents"]["get"]>>;
 const AMOUNT = "^\\d{1,12}(\\.\\d{1,7})?$";
 const id = (prefix: string, description: string) => ({ type: "string" as const, description, pattern: `^${prefix}\\d{1,3}$`, maxLength: 4 });
 const params = (properties: Params["properties"], required: string[] = Object.keys(properties)): Params =>
   ({ type: "object", properties, required, additionalProperties: false });
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const day = (s: number) => new Date(s * 1000).toISOString().slice(0, 10);
+/** Timestamps arrive as Date objects or ISO strings; compare them as times, never as text. */
+const time = (v: unknown) => new Date(v as string).getTime();
 
 /** Plain words for contract and service codes, shared with the UI. */
 const WHY: Record<string, string> = {
@@ -22,6 +25,9 @@ const WHY: Record<string, string> = {
   INSUFFICIENT_FUNDS: "the account holds too little USDC", GRANT_REVOKED: "grant revoked", GRANT_EXPIRED: "grant expired",
   ACCOUNT_PAUSED: "account paused", DELEGATE_PAYMENTS_DISABLED: "agent payments are switched off on this server",
   RECIPIENT_TRUSTLINE_MISSING: "vendor has no USDC trustline",
+  NOT_FULLY_FUNDED: "not fully funded yet", INTENT_EXPIRED: "past its deadline", INTENT_CLOSED: "already closed",
+  STALE_POLICY: "the grant or account policy changed since it opened", INSUFFICIENT_FREE_CASH: "no free cash outside other reservations",
+  EXPIRY_TOO_LATE: "the deadline is past the grant's budget window", UNAUTHORIZED: "not this intent's settler", OVER_RESERVE: "more than the intent needs",
 };
 const why = (code: string | null) => (code ? WHY[code] ?? code : "");
 const SHORTFALL = new Set(["INSUFFICIENT_FUNDS", "PROTECTED_BALANCE"]);
@@ -41,6 +47,7 @@ async function scope(svc: CreditService, owner: string) {
   const vendors = new Map<string, { address: string; label: string | null }>();
   const vendorId = new Map<string, string>();
   const payments = new Map<string, { account: Detail; payment: Detail["payments"][number] }>();
+  const intents = new Map<string, { account: Detail; intent: IntentV }>();
   details.forEach((d, i) => {
     accounts.set(`A${i + 1}`, d);
     for (const g of d.grants) {
@@ -53,10 +60,15 @@ async function scope(svc: CreditService, owner: string) {
   });
   // Newest first, across accounts.
   details.flatMap((d) => d.payments.map((p) => ({ account: d, payment: p })))
-    .sort((a, b) => String(b.payment.at).localeCompare(String(a.payment.at))).slice(0, 20)
+    .sort((a, b) => time(b.payment.at) - time(a.payment.at)).slice(0, 20)
     .forEach((p, i) => payments.set(`P${i + 1}`, p));
+  // The five newest intents per account, newest first across accounts (I1). One account's failed
+  // read leaves its intents out of scope (they cannot be acted on) rather than failing the run.
+  const lists = await Promise.all(details.map(async (d) => (d.chain.intents ? await svc.intents.list(owner, d.id, 5).catch(() => []) : []).map((intent) => ({ account: d, intent }))));
+  lists.flat().sort((a, b) => time(b.intent.createdAt) - time(a.intent.createdAt)).slice(0, 20)
+    .forEach((x, i) => intents.set(`I${i + 1}`, x));
   const idOf = <T>(m: Map<string, T>, pred: (v: T) => boolean) => [...m].find(([, v]) => pred(v))?.[0];
-  return { accounts, grants, vendors, vendorId, payments, idOf };
+  return { accounts, grants, vendors, vendorId, payments, intents, idOf };
 }
 
 /** IDs and names only, so the model never has to guess which ID is which. No addresses. */
@@ -67,6 +79,7 @@ function directory(s: Awaited<ReturnType<typeof scope>>) {
       grant: k, agent: grant.label, account: s.idOf(s.accounts, (x) => x === account), status: grant.status === "active" && grant.onChain?.expired ? "expired" : grant.status,
       vendors: (grant.onChain?.recipients ?? []).map((r) => ({ vendor: s.vendorId.get(r.address), name: r.label ?? short(r.address) })),
     })),
+    intents: [...s.intents].map(([k, { intent: i }]) => ({ intent: k, amount: i.amount, purpose: i.purpose, phase: i.chain?.phase ?? i.status.toUpperCase() })),
   };
 }
 
@@ -89,6 +102,24 @@ const proposalFacts = (p: Proposal) => ({
   shortfallUsdc: p.shortfall, expiresAt: p.expiresAt, note: p.note,
   routes: (p.routes as RouteView[]).map((r) => ({ route: r.label, kind: r.settlement, usable: !r.blockers.length, why: r.blockers, feesUsdc: r.fees, variableApy: r.borrowApy, interest30dUsdc: r.interest30d })),
 });
+
+/** One intent as the model sees it: IDs, amounts and states, no addresses. */
+function intentFacts(key: string, i: IntentV, vendor: string | undefined, grant: string | undefined) {
+  return {
+    intent: key, phase: i.chain?.phase ?? i.status.toUpperCase(), amountUsdc: i.amount, reservedUsdc: i.chain?.reserved ?? "0", remainingUsdc: i.chain?.remaining ?? i.amount,
+    payee: vendor ?? "unlisted", grant: grant ?? "owner-only", purpose: i.purpose, deadline: new Date(i.expiresAt * 1000).toISOString(),
+    settleBlockedBy: i.chain && i.chain.blocker !== "OK" ? why(i.chain.blocker) : null, settled: i.status === "settled", by: i.by,
+    steps: i.receipts.map((r) => `${r.kind}${r.amount ? ` ${r.amount}` : ""}`),
+  };
+}
+function intentCard(i: IntentV, accountId: string, title?: string): Card {
+  const phase = i.chain?.phase ?? i.status.toUpperCase();
+  return {
+    type: i.status === "settled" ? "SETTLED" : i.status === "draft" ? "INTENT_DRAFT" : "INTENT", accountId, intentId: i.id, txHash: i.settleTx ?? undefined,
+    title: title ?? `${i.amount} USDC${i.purpose ? ` for ${i.purpose}` : ""}: ${phase.toLowerCase().replaceAll("_", " ")}`,
+    lines: [i.chain ? `${i.chain.reserved} of ${i.amount} reserved` : "Not open on chain yet: open it with your signature.", ...(i.chain && i.chain.blocker !== "OK" && i.status === "open" ? [`Can't settle yet: ${why(i.chain.blocker)}`] : [])],
+  };
+}
 
 function buildTools(o: { svc: CreditService; owner: string; base: Address; solana?: string; runKey: string }, s: Awaited<ReturnType<typeof scope>>): Tool[] {
   const router = () => fundingRouter({ owner: o.owner, base: o.base, solana: o.solana, walletUsdc: () => o.svc.chain.usdcBalance(o.owner) });
@@ -223,6 +254,74 @@ function buildTools(o: { svc: CreditService; owner: string; base: Address; solan
         if (!pick) throw Object.assign(new Error("no payment is waiting for funds"), { code: "NOT_FOUND" });
         const prop = await o.svc.fundingProposal(o.owner, pick.account.id, pick.payment.id, router());
         return { result: proposalFacts(prop), summary: `proposal ${prop.shortfall}`, card: proposalCard(prop, pick.account.id, pick.payment.id) };
+      },
+    },
+    {
+      name: "get_liquidity_intents",
+      description: "The owner's liquidity intents (I1 is the newest) or one of them: exact amount, payee, deadline, how much is reserved and missing, whether it can settle and why not, and every confirmed step.",
+      parameters: params({ intent: id("I", "intent ID; omit for the newest ten") }, []),
+      async run(a) {
+        const pick = a.intent ? [[a.intent, need(s.intents, a.intent, "intent")] as const] : [...s.intents].slice(0, 10);
+        const result = await Promise.all(pick.map(async ([key, { account, intent }]) => {
+          const fresh = await o.svc.intents.get(o.owner, account.id, intent.id);
+          return { key, account, fresh, facts: intentFacts(key, fresh, s.vendorId.get(fresh.recipient), fresh.grant ? gId(fresh.grant) : undefined) };
+        }));
+        const one = a.intent ? result[0] : undefined;
+        return { result: result.length ? result.map((r) => r.facts) : { note: "No intents yet." }, card: one && intentCard(one.fresh, one.account.id), summary: `${result.length} intents` };
+      },
+    },
+    {
+      name: "draft_liquidity_intent",
+      description: "Drafts an exact obligation: pay this vendor exactly this amount from this grant by a deadline. The contract checks it when the owner opens it with their own signature; drafting moves and reserves nothing. Only when the owner explicitly asked for it.",
+      parameters: params({
+        ...paymentArgs,
+        purpose: { type: "string", description: "what it pays for, a few words, e.g. invoice INV-2048", maxLength: 40, pattern: "^[\\w .,:'()/#-]{1,40}$" },
+        minutes: { type: "string", description: "minutes until the deadline, 5 to 1440; default 60", pattern: "^\\d{1,4}$", maxLength: 4 },
+      }, ["grant", "vendor", "amount"]),
+      effect: "payment",
+      async run(a) {
+        const r = resolve(a);
+        const d = await o.svc.intents.draft(o.owner, r.account.id, {
+          grant: r.grant.id, recipient: r.vendor.address, amount: a.amount, purpose: a.purpose, ttlMinutes: a.minutes ? Number(a.minutes) : 60, by: "agent",
+          idempotencyKey: `chat-${o.runKey}`,
+        });
+        return {
+          result: { status: "draft_waiting_for_owner", intent: "none yet: it becomes I1 in the owner's next message", amountUsdc: d.intent.amount, payee: s.vendorId.get(r.vendor.address), deadline: new Date(d.intent.expiresAt * 1000).toISOString(), next: "The owner opens it with their signature, then funds it. Offer quote_funding_plan once it is open." },
+          summary: `intent draft ${d.intent.amount}`,
+          card: { ...intentCard(d.intent, r.account.id, `Open an intent: ${d.intent.amount} USDC to ${r.name}${d.intent.purpose ? ` for ${d.intent.purpose}` : ""}?`), lines: [`Deadline ${new Date(d.intent.expiresAt * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`, `Settled by ${r.grant.label} within its limits once fully funded.`] },
+        };
+      },
+    },
+    {
+      name: "quote_funding_plan",
+      description: "For an OPEN intent: a deterministic plan to fund what is missing. Free treasury cash first, then the owner's Stellar wallet, then at most one secured loan (XOXNO on Stellar, Morpho on Base or Kamino on Solana via CCTP), with fees, rates, risks and excluded routes. Quotes only: nothing is reserved, moved or borrowed.",
+      parameters: params({ intent: id("I", "intent ID, e.g. I1") }),
+      async run(a) {
+        const { account, intent } = need(s.intents, a.intent!, "intent");
+        const p = await o.svc.intents.plan(o.owner, account.id, intent.id, router());
+        const opts = p.options as { id: string; label: string; legs: { kind: string; usdc: string; source?: string; label?: string }[]; usdcUncovered: string; usdcNewDebt: string; fees: string; interest30d: string | null; executable: boolean }[];
+        const result = {
+          remainingUsdc: fromRaw(BigInt(p.remaining)), recommended: p.recommended, note: p.note, revision: p.revision, expiresAt: p.expiresAt,
+          options: opts.map((x) => ({ option: x.id, label: x.label, steps: x.legs.map((l) => `${l.kind} ${l.usdc}${l.kind === "borrow" ? ` via ${l.label}` : ""}`), leavesMissingUsdc: x.usdcUncovered, newDebtUsdc: x.usdcNewDebt, feesUsdc: x.fees, interest30dUsdc: x.interest30d, executableInApp: x.executable })),
+          excluded: (p.excluded as { label: string; reasons: string[] }[]).map((e) => ({ route: e.label, why: e.reasons })),
+        };
+        return {
+          result, summary: `plan r${p.revision} ${p.recommended ?? "none"}`,
+          card: { type: "FUNDING_PLAN", accountId: account.id, intentId: intent.id, title: p.recommended ? `Plan to fund ${result.remainingUsdc} USDC: your review` : `No route covers ${result.remainingUsdc} USDC now`, lines: result.options.map((x) => `${x.label}: ${x.steps.join(", ")}${x.newDebtUsdc !== "0" ? ` (new debt ${x.newDebtUsdc})` : ""}`) },
+        };
+      },
+    },
+    {
+      name: "settle_intent",
+      description: "Settles one FUNDED intent that a grant settles: the grant's own key signs settle_intent for exactly that intent, and the contract pays the exact amount to the fixed payee once. Only when the owner's latest message asks to settle it.",
+      parameters: params({ intent: id("I", "intent ID, e.g. I1") }),
+      effect: "payment",
+      async run(a) {
+        const { account, intent } = need(s.intents, a.intent!, "intent");
+        const r = await o.svc.intents.settle(o.owner, account.id, intent.id);
+        if ("xdr" in r) return { result: { status: "owner_must_sign", why: "This intent has no grant; only the owner can settle it, on the Accounts page." }, summary: "owner-only intent" };
+        const facts = intentFacts(a.intent!, r, s.vendorId.get(r.recipient), r.grant ? gId(r.grant) : undefined);
+        return { result: { status: r.status, reason: why(r.reason) || undefined, ...facts }, summary: `settle ${r.status}`, card: intentCard(r, account.id, r.status === "settled" ? `Settled: ${r.amount} USDC paid` : undefined) };
       },
     },
     {

@@ -3,7 +3,7 @@ import { useState } from "react";
 import { api } from "../lib/api";
 import { FundingProposal, type Proposal } from "./funding-proposal";
 
-type Card = { type: string; title: string; lines: string[]; accountId?: string; paymentId?: string; proposalId?: string; txHash?: string; routes?: Proposal["routes"] };
+type Card = { type: string; title: string; lines: string[]; accountId?: string; paymentId?: string; proposalId?: string; intentId?: string; txHash?: string; routes?: Proposal["routes"] };
 type Turn = { role: "user" | "assistant"; content: string; cards?: Card[]; tools?: { tool: string; ok: boolean }[] };
 
 const PROMPTS = [
@@ -12,6 +12,8 @@ const PROMPTS = [
   "Pay 1 USDC to the first vendor for API usage",
   "Why was my last payment refused?",
   "Pay 7 USDC to the first vendor, how do I fund it?",
+  "Open a 5 USDC intent to the first vendor for invoice INV-2048",
+  "How do I fund my newest intent?",
   "How healthy is my Base loan?",
 ];
 /** Card styling by type. Only a confirmed receipt is ever shown as PAID. */
@@ -19,10 +21,12 @@ const TONE: Record<string, string> = {
   PAID: "border-room/50 bg-room/10", READY_TO_PAY: "border-room/40", OWNER_APPROVAL_REQUIRED: "border-action/60 bg-action/5",
   PAYMENT_PENDING: "border-line", FUNDING_PROPOSAL: "border-caution/50 bg-caution/5", DENIED: "border-danger/40 bg-danger/5", NEEDS_FUNDS: "border-caution/50 bg-caution/10",
   HIGH_RISK: "border-danger/50 bg-danger/10", DATA_STALE: "border-caution/50", RECOVERY_REQUIRED: "border-caution/60 bg-caution/5", ACCOUNT: "border-line", GRANT: "border-line", RISK: "border-line",
+  INTENT: "border-line", INTENT_DRAFT: "border-action/60 bg-action/5", FUNDING_PLAN: "border-caution/50 bg-caution/5", SETTLED: "border-room/50 bg-room/10",
 };
 const LABEL: Record<string, string> = {
   PAID: "Paid", READY_TO_PAY: "Would pass", OWNER_APPROVAL_REQUIRED: "Needs your approval", PAYMENT_PENDING: "Pending", DENIED: "Refused",
   NEEDS_FUNDS: "Needs funds", FUNDING_PROPOSAL: "Shortfall: your decision", HIGH_RISK: "High risk", DATA_STALE: "Data stale", RECOVERY_REQUIRED: "Needs recovery", ACCOUNT: "Account", GRANT: "Grant", RISK: "Loan",
+  INTENT: "Liquidity intent", INTENT_DRAFT: "Needs your signature", FUNDING_PLAN: "Funding plan: your decision", SETTLED: "Settled",
 };
 
 export function AgentChat({ onChange, explorer, sign }: { onChange: () => void; explorer: (hash: string) => string; sign: (xdr: string) => Promise<string> }) {
@@ -40,7 +44,19 @@ export function AgentChat({ onChange, explorer, sign }: { onChange: () => void; 
     try {
       const r = await api<{ answer: string; cards: Card[]; tools: Turn["tools"] }>("/api/agent/runs", { message, runKey: crypto.randomUUID(), history });
       setTurns((t) => [...t, { role: "assistant", content: r.answer, cards: r.cards, tools: r.tools }]);
-      if (r.cards.some((c) => c.paymentId)) onChange();
+      if (r.cards.some((c) => c.paymentId || c.intentId)) onChange();
+    } catch (e) { setError((e as Error).message); }
+    finally { setBusy(false); }
+  };
+  /** The owner opens an intent the agent drafted, with their own wallet signature. */
+  const openIntent = async (c: Card) => {
+    setBusy(true); setError(null);
+    try {
+      const { xdr } = await api<{ xdr: string }>(`/api/credit-accounts/${c.accountId}/intents/${c.intentId}/open-drafts`, {});
+      const hash = await sign(xdr);
+      await api(`/api/credit-accounts/${c.accountId}/intents/${c.intentId}/receipts`, { hash });
+      setDecided((d) => ({ ...d, [c.intentId!]: "Opened on Stellar. Fund it in Liquidity intents.", [`${c.intentId}:tx`]: hash }));
+      onChange();
     } catch (e) { setError((e as Error).message); }
     finally { setBusy(false); }
   };
@@ -60,7 +76,7 @@ export function AgentChat({ onChange, explorer, sign }: { onChange: () => void; 
     <section className="panel mt-10 bg-surface p-6" aria-label="Agent">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">Ask the agent</h2>
-        <span className="text-xs text-muted">Reads your accounts through typed tools. It can draft a payment; only you approve it.</span>
+        <span className="text-xs text-muted">Reads your accounts through typed tools. It can draft payments and intents and settle funded ones within a grant; only you sign anything else.</span>
       </div>
       <div className="mt-4 space-y-4" aria-live="polite">
         {turns.map((t, i) => (
@@ -74,6 +90,13 @@ export function AgentChat({ onChange, explorer, sign }: { onChange: () => void; 
                   ? <FundingProposal accountId={c.accountId} paymentId={c.paymentId} sign={sign} onDone={onChange} explorer={explorer} />
                   : c.lines.map((l, j) => <p key={j} className="text-muted">{l}</p>)}
                 {c.txHash && <a className="mt-1 inline-block text-xs text-action underline" href={explorer(c.txHash)} target="_blank" rel="noreferrer">Transaction</a>}
+                {c.type === "INTENT_DRAFT" && c.intentId && (decided[c.intentId] ? (
+                  <p className="mt-2 text-sm font-semibold">
+                    {decided[c.intentId]}
+                    {decided[`${c.intentId}:tx`] && <a className="ml-2 text-xs font-normal text-action underline" href={explorer(decided[`${c.intentId}:tx`]!)} target="_blank" rel="noreferrer">Transaction</a>}
+                  </p>
+                ) : <button className="btn btn-primary mt-3" disabled={busy} onClick={() => openIntent(c)}>Open intent (you sign)</button>)}
+                {(c.type === "FUNDING_PLAN" || c.type === "INTENT") && <a className="mt-2 inline-block text-xs font-semibold underline" href="#intents">Review in Liquidity intents</a>}
                 {c.type === "OWNER_APPROVAL_REQUIRED" && c.paymentId && (decided[c.paymentId] ? (
                   <p className="mt-2 text-sm font-semibold">
                     {decided[c.paymentId]}

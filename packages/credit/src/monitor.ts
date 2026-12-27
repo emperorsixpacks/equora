@@ -7,7 +7,9 @@
  * Recovery here is limited to steps that cannot move money or repeat a payment:
  *   - a payment claim with no hash (the signer stopped before signing) goes back to the owner;
  *   - a submitted or unknown payment is settled from chain;
- *   - a grant the chain shows revoked is marked revoked so the signer cannot use it.
+ *   - a grant the chain shows revoked is marked revoked so the signer cannot use it;
+ *   - an intent's mirror takes its terminal state from chain, and a settlement that never landed is
+ *     handed back as open (the contract settles each intent at most once either way).
  * It never borrows, repays, sells collateral, signs for the owner or retries a payment.
  */
 import { fromRaw } from "./index";
@@ -19,7 +21,7 @@ import { ltvBps, xoxnoAlerts, xoxnoStress } from "../../risk/src/xoxno";
 export type Finding = FindingRow;
 type Severity = Finding["severity"];
 export interface SourceStatus { kind: string; scope: string | null; label: string; ok: boolean; error?: string; observedAt: string }
-export interface Recovered { kind: "payment" | "grant"; id: string; account: string; from: string; to: string; reason: string }
+export interface Recovered { kind: "payment" | "grant" | "intent"; id: string; account: string; from: string; to: string; reason: string }
 
 /** Minimal XOXNO surface the monitor reads (see packages/lending/src/xoxno.ts). */
 export interface XoxnoReader {
@@ -39,6 +41,9 @@ export interface MonitorDeps {
   transfers?: (owner: { stellar: string; base: string }) => Promise<TransferLite[]>;
   now?: () => number;
 }
+
+/** An open intent this close to its deadline and not funded is flagged as a shortage. */
+export const INTENT_DUE_MS = 2 * 3_600_000;
 
 /** A claim older than this with no hash is treated as an interrupted signer. */
 export const SIGNING_STALE_SECS = 120;
@@ -128,6 +133,37 @@ export function createMonitor(d: MonitorDeps) {
               { kind: "fund_payment", label: "Fund it", target: `${a.id}/${p.id}` });
           }
         }
+        // Liquidity intents: shortages against upcoming deadlines, funded ones waiting, ones to release.
+        if (v.intents) for (const row of (await store.intents(a.id, 50)).filter((x) => ["open", "settling", "unknown"].includes(x.status) && x.intentId)) {
+          let i = row;
+          if (opts.recover) {
+            const fresh = await svc.intents.get(owner.stellar, a.id, row.id);
+            if (fresh.status !== row.status) recovered.push({ kind: "intent", id: row.id, account: a.id, from: row.status, to: fresh.status, reason: fresh.reason ?? "SYNCED_FROM_CHAIN" });
+            i = (await store.intent(a.id, row.id))!;
+          }
+          const c = await chain.intent(a.contract, BigInt(i.intentId!));
+          if (!c || c.state !== "Open") continue;
+          const what = `${fromRaw(c.target)} USDC intent${i.purpose ? ` for ${i.purpose}` : ""}`;
+          const due = Number(c.expiresAt - c.ledgerTime) * 1000;
+          const goTo = { kind: "open", label: "Open Liquidity intents", href: "#intents" };
+          if (c.ledgerTime >= c.expiresAt || ["GRANT_REVOKED", "STALE_POLICY", "GRANT_EXPIRED"].includes(c.blocker)) {
+            add("credit", scope, "intent-releasable", i.id, c.reserved > 0n ? "caution" : "info", `A ${what} can no longer settle`,
+              `${c.ledgerTime >= c.expiresAt ? "Its deadline passed" : `Its ${c.blocker === "GRANT_REVOKED" ? "grant was revoked" : c.blocker === "GRANT_EXPIRED" ? "grant expired" : "grant or account rules changed"}`}. ${c.reserved > 0n ? `${fromRaw(c.reserved)} USDC stays reserved until you release it.` : "Release or cancel it to tidy up."} Nothing is paid.`, label,
+              { ...goTo, label: "Release it" });
+          } else if (c.reserved < c.target) {
+            const short = `${fromRaw(c.target - c.reserved)} USDC`;
+            add("credit", scope, "intent-short", i.id, due < INTENT_DUE_MS ? "caution" : "info", `A ${what} is ${short} short`,
+              `${fromRaw(c.reserved)} of ${fromRaw(c.target)} is reserved; the deadline is in ${Math.max(1, Math.round(due / 60_000))} minutes. Plan its funding: cash, your wallet, or one loan you approve. Nothing is borrowed unless you sign.`, label,
+              { ...goTo, label: "Plan funding" });
+          } else if (c.blocker === "OK") {
+            add("credit", scope, "intent-ready", i.id, "info", `A ${what} is funded and ready to settle`,
+              c.grantId !== null ? "Its grant's key can settle it now with no owner signature, or you can cancel it." : "Settle it with your signature, or cancel it.", label, { ...goTo, label: "Settle it" });
+          } else {
+            add("credit", scope, "intent-blocked", i.id, "caution", `A funded ${what} cannot settle`,
+              `The contract would refuse it now (${c.blocker.toLowerCase().replaceAll("_", " ")}). Fix that, or cancel it to free its cash.`, label, goTo);
+          }
+        }
+
         checked.push(`credit:${a.id}`);
         sources.push({ kind: "credit", scope: a.id, label, ok: true, observedAt: at() });
       } catch (e) { stale("credit", a.id, label, e); }

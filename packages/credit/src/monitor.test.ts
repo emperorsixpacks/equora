@@ -6,7 +6,8 @@ const WAD = 10n ** 18n;
 const NOW = Date.parse("2026-12-28T12:00:00Z");
 const ago = (s: number) => new Date(NOW - s * 1000).toISOString();
 
-function world(o: { paused?: boolean; grantStatus?: string; payments?: Partial<PaymentRow>[]; accountFails?: boolean; proposal?: string } = {}) {
+type IntentSpec = { reserved: bigint; target: bigint; expiresIn: bigint; blocker: string; state?: string };
+function world(o: { paused?: boolean; grantStatus?: string; payments?: Partial<PaymentRow>[]; accountFails?: boolean; proposal?: string; intent?: IntentSpec } = {}) {
   const saved: { findings: FindingRow[]; checked: string[] }[] = [];
   const calls: string[] = [];
   const payments: PaymentRow[] = (o.payments ?? []).map((p, i) => ({
@@ -17,6 +18,8 @@ function world(o: { paused?: boolean; grantStatus?: string; payments?: Partial<P
     accounts: async () => [{ id: "a1", env: "testnet", owner: "GOWNER", contract: "CACCT", name: "Ops", deployTx: "", createdAt: "" }],
     grants: async () => [{ id: "g1", accountId: "a1", label: "Bot", delegate: "GD", status: "active", grantId: 1, createTx: "", revokeTx: null, createdAt: "" }],
     payments: async () => payments,
+    intents: async () => (o.intent ? [{ id: "i1", status: "open", intentId: "1", purpose: "invoice 7" }] : []),
+    intent: async () => ({ id: "i1", status: "open", intentId: "1", purpose: "invoice 7" }),
     latestProposal: async () => (o.proposal ? { status: o.proposal, expiresAt: ago(-600) } : null),
     markGrantRevoked: async (id: string) => { calls.push(`revoke ${id}`); return { id }; },
     releaseSigning: async (id: string) => { calls.push(`release ${id}`); return { ...payments.find((p) => p.id === id)!, status: "awaiting_owner", reason: "SIGNER_INTERRUPTED" }; },
@@ -25,13 +28,15 @@ function world(o: { paused?: boolean; grantStatus?: string; payments?: Partial<P
     findings: async () => saved.at(-1)!.findings.map((f) => ({ ...f, resolvedAt: null })),
   };
   const chain = {
-    account: async () => { if (o.accountFails) throw new Error("rpc timeout"); return { policy: { paused: !!o.paused } }; },
+    account: async () => { if (o.accountFails) throw new Error("rpc timeout"); return { policy: { paused: !!o.paused }, intents: !!o.intent }; },
+    intent: async () => o.intent && ({ state: o.intent.state ?? "Open", reserved: o.intent.reserved, target: o.intent.target, ledgerTime: 1000n, expiresAt: 1000n + o.intent.expiresIn, blocker: o.intent.blocker, grantId: 1 }),
     grant: async () => ({ status: o.grantStatus ?? "Active", ledgerTime: 1000n, terms: { validUntil: 1_000_000n } }),
     usdcBalance: async () => 10_000_000n,
   };
   const svc = {
     env: "testnet", store, chain,
     reconcile: async (_a: string, p: PaymentRow) => { calls.push(`reconcile ${p.id}`); return { ...p, status: "confirmed" }; },
+    intents: { get: async () => { calls.push("sync i1"); return { status: "open", reason: null }; } },
   };
   return { svc: svc as unknown as MonitorDeps["svc"], saved, calls };
 }
@@ -44,6 +49,39 @@ const run = async (w: ReturnType<typeof world>, extra: Partial<MonitorDeps> = {}
   return m.scan({ stellar: "GOWNER", base: "0xabc" }, { by: "worker", recover });
 };
 const codes = (r: { findings: { code: string }[] }) => r.findings.map((f) => f.code);
+
+describe("intent monitor", () => {
+  const U = 10_000_000n;
+  it("flags an unfunded intent near its deadline as a shortage, and never borrows", async () => {
+    const w = world({ intent: { reserved: 2n * U, target: 5n * U, expiresIn: 1800n, blocker: "NOT_FULLY_FUNDED" } });
+    const r = await run(w);
+    const f = r.findings.find((x) => x.code === "intent-short")!;
+    expect(f).toMatchObject({ severity: "caution", title: "A 5 USDC intent for invoice 7 is 3 USDC short" });
+    expect(f.detail).toMatch(/Nothing is borrowed unless you sign/);
+    expect(w.calls).toContain("sync i1");
+  });
+  it("a shortage with a distant deadline is information only", async () => {
+    const r = await run(world({ intent: { reserved: 0n, target: 5n * U, expiresIn: 86_400n, blocker: "NOT_FULLY_FUNDED" } }));
+    expect(r.findings.find((x) => x.code === "intent-short")!.severity).toBe("info");
+  });
+  it("an expired or revoked intent holding cash must be released", async () => {
+    for (const intent of [{ reserved: U, target: 5n * U, expiresIn: 0n, blocker: "INTENT_EXPIRED" }, { reserved: 5n * U, target: 5n * U, expiresIn: 600n, blocker: "GRANT_REVOKED" }]) {
+      const f = (await run(world({ intent }))).findings.find((x) => x.code === "intent-releasable")!;
+      expect(f.severity).toBe("caution");
+      expect(f.detail).toMatch(/stays reserved until you release it/);
+    }
+  });
+  it("a funded intent is ready; one the contract would refuse is blocked; a closed one is quiet", async () => {
+    expect(codes(await run(world({ intent: { reserved: 5n * U, target: 5n * U, expiresIn: 600n, blocker: "OK" } })))).toContain("intent-ready");
+    expect(codes(await run(world({ intent: { reserved: 5n * U, target: 5n * U, expiresIn: 600n, blocker: "PROTECTED_BALANCE" } })))).toContain("intent-blocked");
+    expect(codes(await run(world({ intent: { reserved: 0n, target: 5n * U, expiresIn: 600n, blocker: "INTENT_CLOSED", state: "Settled" } }))).filter((c) => c.startsWith("intent"))).toEqual([]);
+  });
+  it("a read-only check does not sync intent rows", async () => {
+    const w = world({ intent: { reserved: 0n, target: 5n * U, expiresIn: 600n, blocker: "NOT_FULLY_FUNDED" } });
+    await run(w, {}, false);
+    expect(w.calls).not.toContain("sync i1");
+  });
+});
 
 describe("risk monitor", () => {
   it("a failed read is a stale finding, never a clean bill, and does not clear that source's findings", async () => {
