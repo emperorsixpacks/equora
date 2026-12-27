@@ -2,13 +2,13 @@
 # database through its external URL. Testnet by default (CREDIT_ENV and BRIDGE_ENV unset).
 databases:
   - name: equora-db
-    plan: basic-256mb
+    plan: 0.1c-256mb
     region: virginia
     databaseName: equora
     user: equora
     ipAllowList:
       - source: 0.0.0.0/0
-        description: Vercel functions have no fixed egress IPs; access still needs the password over TLS.
+        description: Vercel functions (password and TLS still required)
 
 services:
   # Intent, loan and transfer monitor: settles what is safe to settle with the grant's sealed key.
