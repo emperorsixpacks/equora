@@ -57,7 +57,7 @@ export function AgentChat({ onChange, explorer, sign }: { onChange: () => void; 
   };
 
   return (
-    <section className="mt-10 rounded-[2rem] border border-line bg-surface p-6" aria-label="Agent">
+    <section className="panel mt-10 bg-surface p-6" aria-label="Agent">
       <div className="flex items-baseline justify-between gap-3">
         <h2 className="text-lg font-semibold">Ask the agent</h2>
         <span className="text-xs text-muted">Reads your accounts through typed tools. It can draft a payment; only you approve it.</span>

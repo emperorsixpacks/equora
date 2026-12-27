@@ -70,12 +70,12 @@ export function XoxnoPanel({ sign, explorer, refreshKey, onChange }: { sign: (xd
     return hash;
   };
 
-  if (err) return <section className="mt-10 rounded-3xl border border-line p-5 text-sm"><h2 className="font-display text-xl">XOXNO on Stellar</h2><p className="mt-2 text-danger">{err}</p></section>;
-  if (!v) return <section className="mt-10 rounded-3xl border border-line p-5 text-sm text-muted">Reading XOXNO from Stellar…</section>;
+  if (err) return <section className="panel mt-14 p-6 text-sm"><h2 className="font-display text-xl">XOXNO on Stellar</h2><p className="mt-2 text-danger">{err}</p></section>;
+  if (!v) return <section className="panel mt-14 p-6 text-sm text-muted">Reading XOXNO from Stellar…</section>;
   const m = v.market;
   const mine = v.accounts.filter((a) => a.spoke === v.spoke);
   return (
-    <section className="mt-10 rounded-3xl border border-line p-5">
+    <section className="panel mt-14 p-6">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 className="font-display text-xl">Borrow natively on Stellar (XOXNO)</h2>
         <span className="text-xs text-muted">Stellar {v.network} · Blue Chip · ledger {m.ledger}</span>

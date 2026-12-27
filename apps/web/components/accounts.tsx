@@ -7,7 +7,7 @@ import { AgentChat } from "./agent-chat";
 import { FundingProposal } from "./funding-proposal";
 import { XoxnoPanel } from "./xoxno-panel";
 import { MonitorPanel } from "./monitor-panel";
-import { Shell } from "./shell";
+import { Band, BandStats, Shell } from "./shell";
 
 type Net = { env: "testnet" | "mainnet"; passphrase: string; rpc: string };
 type Summary = { id: string; name: string; contract: string; balance: string | null; activeGrants: number | null; paused: boolean | null };
@@ -51,15 +51,35 @@ const when = (s: number) => new Date(s * 1000).toLocaleDateString(undefined, { m
 const pct = (a: string, b: string | null) => (b && Number(b) > 0 ? Math.min(100, (Number(a) / Number(b)) * 100) : 0);
 
 function Meter({ label, used, cap }: { label: string; used: string; cap: string | null }) {
+  const p = pct(used, cap);
   return (
     <div>
-      <div className="flex justify-between text-xs text-muted"><span>{label}</span><span className="tabular-nums">{used} / {cap ?? "no cap"} USDC</span></div>
-      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-line" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={Number(cap ?? 0)} aria-valuenow={Number(used)}>
-        <div className="h-full rounded-full bg-action transition-[width] duration-700" style={{ width: `${pct(used, cap)}%` }} />
+      <div className="flex justify-between gap-3 text-sm"><span className="font-semibold">{label}</span><span className="num text-base">{used} of {cap ?? "no cap"} USDC</span></div>
+      <div className="mt-1.5 h-2.5 overflow-hidden rounded-full bg-ink/10 ring-1 ring-ink/20" role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={Number(cap ?? 0)} aria-valuenow={Number(used)}>
+        <div className={`h-full rounded-full transition-[width] duration-700 motion-reduce:transition-none ${p >= 90 ? "bg-danger" : "bg-ink"}`} style={{ width: `${p}%` }} />
       </div>
     </div>
   );
 }
+
+/** Section heading inside the console: a heavy rule and a wide title, like the rest of the site. */
+function Section({ title, lede, children, id }: { title: string; lede?: React.ReactNode; children: React.ReactNode; id: string }) {
+  return (
+    <section aria-labelledby={id} className="mt-14 border-t-2 border-ink pt-6 first:mt-0">
+      <h2 id={id} className="text-2xl sm:text-3xl">{title}</h2>
+      {lede && <p className="mt-2 max-w-2xl text-muted">{lede}</p>}
+      <div className="mt-6">{children}</div>
+    </section>
+  );
+}
+
+const CHIP: Record<string, string> = {
+  confirmed: "border-room bg-room text-white",
+  refused: "border-danger bg-danger text-white",
+  failed: "border-danger bg-danger text-white",
+  awaiting_owner: "border-caution bg-caution text-white",
+  needs_funds: "border-caution text-caution",
+};
 
 export function Accounts() {
   const { session: user, openWallets, signStellarTx, stellarNet } = useSession();
@@ -107,50 +127,81 @@ export function Accounts() {
   });
   const explorer = (kind: "tx" | "contract", id: string) => `https://stellar.expert/explorer/${net?.env === "mainnet" ? "public" : "testnet"}/${kind}/${id}`;
 
-  return (
-    <Shell>
-      <div className="mx-auto max-w-4xl">
-        <p className="text-sm font-semibold uppercase tracking-[0.2em] text-action">Stellar · Soroban</p>
-        <h1 className="mt-2 text-4xl font-light tracking-tight sm:text-5xl">Accounts your agents can spend from, within your rules</h1>
-        <p className="mt-3 max-w-2xl text-muted">
-          Fund a USDC account you own, then give each agent a grant: named vendors, a cap per payment, a cap per window, an end date.
-          The contract enforces every rule on chain. Revoke any time; withdraw any time.
-        </p>
-        {net && <p className={`mt-3 text-sm ${net.env === "testnet" ? "font-semibold text-caution" : "text-muted"}`}>{net.env === "testnet" ? "Stellar testnet. Test USDC only, no real value." : "Stellar mainnet."}</p>}
+  const refreshAll = () => { void load(); if (selected) void loadDetail(selected).catch(() => {}); };
+  const testUsdc = () => run(async () => { await sign((await api<{ xdr: string }>("/api/credit-accounts", { action: "test-usdc", amount: "5" })).xdr); return "Bought 5 test USDC."; });
+  const d = detail;
 
-        {!user ? (
-          <p className="mt-8"><button type="button" className="font-semibold text-action underline" onClick={openWallets}>Sign in with your wallets</button> to open an account.</p>
-        ) : unavailable ? (
-          <p className="mt-8 text-danger">{unavailable}</p>
-        ) : (
-          <>
-            {wrongNet && <p className="mt-6 rounded-2xl border border-caution/40 bg-caution/10 p-4 text-sm">Your Stellar wallet is on another network. Switch it to {net!.env} to sign.</p>}
-            {list && list.length > 1 && (
-              <div className="mt-6 flex flex-wrap gap-2" role="tablist" aria-label="Accounts">
-                {list.map((a) => (
-                  <button key={a.id} role="tab" aria-selected={a.id === selected} onClick={() => setSelected(a.id)}
-                    className={`rounded-full border px-4 py-1.5 text-sm ${a.id === selected ? "border-action text-action" : "border-line"}`}>{a.name}</button>
-                ))}
-              </div>
-            )}
-            {list && list.length === 0 && <CreateAccount busy={busy} run={run} sign={sign} onCreated={(id) => setSelected(id)} testnet={net?.env === "testnet"} />}
-            {detail && (
-              <AccountView d={detail} busy={busy} explorer={explorer} ownerAction={ownerAction} run={run} sign={sign}
-                refresh={() => { void load(); void loadDetail(detail.id).catch(() => {}); }}
+  const band = (
+    <Band tone="stellar"
+      title={d ? d.name : list && list.length === 0 ? "Open your first account" : "Accounts your agents can spend from"}
+      kicker={<>
+        {net && <span className={`chip ${net.env === "testnet" ? "border-ink bg-ink text-white" : "border-ink"}`}>{net.env === "testnet" ? "Stellar testnet: test USDC only" : "Stellar mainnet"}</span>}
+        {d && <a className="chip border-ink font-mono text-xs hover:bg-ink hover:text-white" href={explorer("contract", d.contract)} target="_blank" rel="noreferrer">Contract {short(d.contract)}</a>}
+      </>}
+      lede={d ? undefined : "Fund a USDC account you own, then give each agent a grant: named vendors, a cap per payment, a cap per window, an end date. The contract enforces every rule. Revoke any time; withdraw any time."}>
+      {!user && <button type="button" className="btn btn-primary min-h-12 px-7" onClick={openWallets}>Sign in with your wallets</button>}
+      {list && list.length > 1 && (
+        <div className="mb-8 flex flex-wrap gap-2" role="tablist" aria-label="Accounts">
+          {list.map((a) => (
+            <button key={a.id} role="tab" aria-selected={a.id === selected} onClick={() => setSelected(a.id)}
+              className={`rounded-lg border-[1.5px] border-ink px-4 py-1.5 text-sm font-bold ${a.id === selected ? "bg-ink text-white" : "hover:bg-ink/10"}`}>{a.name}</button>
+          ))}
+        </div>
+      )}
+      {d && <Console d={d} busy={busy} ownerAction={ownerAction} testUsdc={testUsdc} />}
+      {user && !list && !unavailable && <div className="skeleton h-28 rounded-2xl" aria-label="Reading your accounts" />}
+    </Band>
+  );
+
+  return (
+    <Shell band={band}>
+      {wrongNet && <p className="mb-8 rounded-2xl border-[1.5px] border-caution bg-caution/10 p-4 text-sm font-semibold">Your Stellar wallet is on another network. Switch it to {net!.env} to sign.</p>}
+      {status && <p aria-live="polite" className={`mb-8 rounded-2xl border-[1.5px] p-4 text-sm break-all ${status.failed ? "border-danger bg-danger/5 text-danger" : "border-ink bg-ground"}`}>{status.text}</p>}
+      {unavailable && <p className="text-danger">{unavailable}</p>}
+      {user && list && !unavailable && (
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_25rem]">
+          <div>
+            {list.length === 0 && <CreateAccount busy={busy} run={run} sign={sign} onCreated={(id) => setSelected(id)} testnet={net?.env === "testnet"} />}
+            {d && (
+              <AccountView d={d} busy={busy} explorer={explorer} ownerAction={ownerAction} run={run} sign={sign} refresh={refreshAll}
                 pay={(body) => run(async () => {
                   const p = await api<Payment>(`${base}/payments`, { ...body, idempotencyKey: crypto.randomUUID() });
                   return p.status === "confirmed" ? `Paid ${p.amount} USDC with the agent's key. No owner signature needed.` : p.status === "needs_funds" ? "Every rule passes, but the account is short of cash. Review the funding options in Receipts." : p.status === "refused" ? `Refused: ${reason(p.reason)}.` : `Payment ${STATUS[p.status] ?? p.status}.`;
-                })}
-                testUsdc={() => run(async () => { await sign((await api<{ xdr: string }>("/api/credit-accounts", { action: "test-usdc", amount: "5" })).xdr); return "Bought 5 test USDC."; })} />
+                })} />
             )}
-            {status && <p aria-live="polite" className={`mt-4 text-sm break-all ${status.failed ? "text-danger" : ""}`}>{status.text}</p>}
-            {list && <MonitorPanel sign={sign} explorer={(h) => explorer("tx", h)} onChange={() => { void load(); if (selected) void loadDetail(selected).catch(() => {}); }} />}
-            {list && <XoxnoPanel sign={sign} explorer={(h) => explorer("tx", h)} />}
-            {list && <AgentChat sign={sign} explorer={(h) => explorer("tx", h)} onChange={() => { void load(); if (selected) void loadDetail(selected).catch(() => {}); }} />}
-          </>
-        )}
-      </div>
+            <MonitorPanel sign={sign} explorer={(h) => explorer("tx", h)} onChange={refreshAll} />
+            <XoxnoPanel sign={sign} explorer={(h) => explorer("tx", h)} />
+          </div>
+          <aside className="lg:sticky lg:top-24 lg:max-h-[calc(100vh-7rem)] lg:self-start lg:overflow-y-auto [&>section]:mt-0" aria-label="Assistant">
+            <AgentChat sign={sign} explorer={(h) => explorer("tx", h)} onChange={refreshAll} />
+          </aside>
+        </div>
+      )}
     </Shell>
+  );
+}
+
+/** The figures and owner controls that sit in the yellow band: what is there, what agents can use, and the switches. */
+function Console({ d, busy, ownerAction, testUsdc }: { d: Detail; busy: boolean; ownerAction: OwnerAction; testUsdc: () => Promise<unknown> }) {
+  const [move, setMove] = useState("");
+  const c = d.chain;
+  return (
+    <>
+      <BandStats items={[
+        { label: "Balance", value: <>{c.balance}<span className="ml-1.5 text-xl">USDC</span></>, sub: `Your wallet holds ${d.walletUsdc} USDC` },
+        { label: "Agents can spend", value: c.paused ? "0" : c.spendable, sub: `${c.floor} USDC protected` },
+        { label: "Spent this window", value: c.windowSpent, sub: `of ${c.windowCap ?? "no cap"}, resets ${when(c.windowEndsAt)}` },
+        { label: "Status", value: <span className={c.paused ? "text-danger" : ""}>{c.paused ? "Paused" : "Live"}</span>, sub: `${c.activeGrants} active grant${c.activeGrants === 1 ? "" : "s"}` },
+      ]} />
+      <div className="mt-8"><Meter label="All agents together, this window" used={c.windowSpent} cap={c.windowCap} /></div>
+      <div className="mt-8 flex flex-wrap items-end gap-3">
+        <label className="text-sm font-semibold">Amount (USDC)<input className="field w-40 bg-surface" inputMode="decimal" placeholder="0.00" value={move} onChange={(e) => setMove(e.target.value.trim())} /></label>
+        <button className="btn btn-primary" disabled={busy || !move} onClick={() => ownerAction("deposit-drafts", { amount: move }, `Deposited ${move} USDC.`)}>Deposit</button>
+        <button className="btn btn-secondary" disabled={busy || !move} onClick={() => ownerAction("withdraw-drafts", { amount: move }, `Withdrew ${move} USDC to your wallet.`)}>Withdraw</button>
+        <button className={`btn ${c.paused ? "btn-primary" : "btn-secondary"} sm:ml-auto`} disabled={busy} onClick={() => ownerAction("policy-drafts", { paused: !c.paused }, c.paused ? "Agents can spend again." : "Paused. No agent can pay until you resume.")}>{c.paused ? "Resume agents" : "Pause all agents"}</button>
+        {d.env === "testnet" && <button className="btn min-h-10 text-sm underline" disabled={busy} onClick={testUsdc}>Get 5 test USDC</button>}
+      </div>
+    </>
   );
 }
 
@@ -161,8 +212,8 @@ function CreateAccount({ busy, run, sign, onCreated, testnet }: {
   const [windowCap, setWindowCap] = useState("25");
   const [floor, setFloor] = useState("1");
   return (
-    <section className="mt-8 rounded-[2rem] border border-line bg-surface p-6">
-      <h2 className="text-lg font-semibold">Open a credit account</h2>
+    <section className="panel p-6 sm:p-8">
+      <h2 className="text-2xl">Open a credit account</h2>
       <p className="mt-1 text-sm text-muted">A contract only your wallet controls. The account cap limits all agents together; the protected balance is never spendable by them.</p>
       <div className="mt-4 grid gap-4 sm:grid-cols-3">
         <label className="text-sm text-muted">Name<input className="field" value={name} onChange={(e) => setName(e.target.value)} maxLength={40} /></label>
@@ -185,77 +236,54 @@ function CreateAccount({ busy, run, sign, onCreated, testnet }: {
   );
 }
 
-function AccountView({ d, busy, explorer, ownerAction, pay, testUsdc, run, sign, refresh }: {
+function AccountView({ d, busy, explorer, ownerAction, pay, run, sign, refresh }: {
   d: Detail; busy: boolean; explorer: (k: "tx" | "contract", id: string) => string;
   sign: (xdr: string) => Promise<string>; refresh: () => void;
   ownerAction: OwnerAction;
   run: (fn: () => Promise<string | void>) => Promise<boolean>;
   pay: (body: { grant: string; recipient: string; amount: string; memo?: string }) => Promise<boolean>;
-  testUsdc: () => Promise<unknown>;
 }) {
-  const [move, setMove] = useState("");
   const [funding, setFunding] = useState<string | null>(null);
   const decide = (id: string, action: "execute" | "cancel") => run(async () => {
     const r = await api<Payment>(`/api/credit-accounts/${d.id}/payments/${id}/${action}`, {});
     return r.status === "confirmed" ? `Paid ${r.amount} USDC with the agent's key.` : `Payment ${STATUS[r.status] ?? r.status}${r.reason ? `: ${reason(r.reason)}` : ""}.`;
   });
-  const c = d.chain;
   const active = d.grants.filter((g) => g.status === "active");
   return (
     <>
-      <section className="enter mt-8 rounded-[2rem] border border-line bg-surface p-6">
-        <div className="flex flex-wrap items-baseline justify-between gap-3">
-          <h2 className="text-lg font-semibold">{d.name}</h2>
-          <a className="font-mono text-xs text-action underline" href={explorer("contract", d.contract)} target="_blank" rel="noreferrer">{short(d.contract)}</a>
+      <Section id="grants" title="Agents and grants" lede="Each agent gets its own key and its own rules. The contract checks every payment against them.">
+        {!d.delegatePayments && <p className="mb-4 text-sm font-semibold text-caution">Agent payments are switched off on this server. Requests are checked and recorded, then refused.</p>}
+        <div className="grid gap-5 xl:grid-cols-2">
+          {d.grants.map((g) => <GrantCard key={g.id} g={g} busy={busy} explorer={explorer} ownerAction={ownerAction} pay={pay} />)}
+          <NewGrant busy={busy} known={d.recipients} ownerAction={ownerAction} />
         </div>
-        <div className="mt-4 grid gap-6 sm:grid-cols-3">
-          <div><p className="text-xs text-muted">Balance</p><p className="text-3xl font-light tabular-nums">{c.balance}<span className="ml-1 text-base text-muted">USDC</span></p></div>
-          <div><p className="text-xs text-muted">Agents can spend</p><p className="text-3xl font-light tabular-nums">{c.paused ? "0" : c.spendable}</p><p className="text-xs text-muted">{c.floor} protected</p></div>
-          <div><p className="text-xs text-muted">Status</p><p className={`text-xl ${c.paused ? "text-danger" : "text-room"}`}>{c.paused ? "Paused" : "Live"}</p><p className="text-xs text-muted">{c.activeGrants} active grant{c.activeGrants === 1 ? "" : "s"}</p></div>
-        </div>
-        <div className="mt-5"><Meter label={`All agents, window ends ${when(c.windowEndsAt)}`} used={c.windowSpent} cap={c.windowCap} /></div>
-        <div className="mt-5 flex flex-wrap items-end gap-3">
-          <label className="text-sm text-muted">Amount (USDC)<input className="field w-36" inputMode="decimal" placeholder="0.00" value={move} onChange={(e) => setMove(e.target.value.trim())} /></label>
-          <button className="btn btn-primary" disabled={busy || !move} onClick={() => ownerAction("deposit-drafts", { amount: move }, `Deposited ${move} USDC.`)}>Deposit</button>
-          <button className="btn" disabled={busy || !move} onClick={() => ownerAction("withdraw-drafts", { amount: move }, `Withdrew ${move} USDC to your wallet.`)}>Withdraw</button>
-          <button className="btn" disabled={busy} onClick={() => ownerAction("policy-drafts", { paused: !c.paused }, c.paused ? "Agents can spend again." : "Paused. No agent can pay until you resume.")}>{c.paused ? "Resume agents" : "Pause all agents"}</button>
-        </div>
-        <p className="mt-2 text-xs text-muted">
-          Wallet: {d.walletUsdc} USDC.{d.env === "testnet" && <> <button className="font-semibold text-action underline" disabled={busy} onClick={testUsdc}>Get 5 test USDC</button></>}
-        </p>
-      </section>
+      </Section>
 
-      <h2 className="mt-10 text-lg font-semibold">Agent grants</h2>
-      {!d.delegatePayments && <p className="mt-2 text-sm text-caution">Agent payments are switched off on this server. Requests are checked and recorded, then refused.</p>}
-      <div className="mt-3 grid gap-4 md:grid-cols-2">
-        {d.grants.map((g) => <GrantCard key={g.id} g={g} busy={busy} explorer={explorer} ownerAction={ownerAction} pay={pay} />)}
-        <NewGrant busy={busy} known={d.recipients} ownerAction={ownerAction} />
-      </div>
-
-      <h2 className="mt-10 text-lg font-semibold">Receipts</h2>
-      {d.payments.length === 0 && <p className="mt-2 text-sm text-muted">No payment requests yet. {active.length ? "Try one from a grant above." : ""}</p>}
-      <ul className="mt-3 divide-y divide-line rounded-[2rem] border border-line bg-surface empty:hidden">
-        {d.payments.map((p) => (
-          <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 text-sm">
-            <span>
-              <span className={`mr-2 rounded-full px-2 py-0.5 text-xs font-semibold ${p.status === "confirmed" ? "bg-room/15 text-room" : p.status === "refused" || p.status === "failed" ? "bg-danger/10 text-danger" : "bg-line"}`}>{STATUS[p.status] ?? p.status}</span>
-              <span className="tabular-nums">{p.amount} USDC</span> to {p.recipientLabel ?? short(p.recipient)}
-              {p.memo && <span className="text-muted"> · {p.memo}</span>}
-              {p.reason && <span className="text-muted"> · {reason(p.reason)}</span>}
-            </span>
-            <span className="flex items-center gap-3 text-xs text-muted">
-              {d.grants.find((g) => g.id === p.grant)?.label}
-              {p.txHash && <a className="text-action underline" href={explorer("tx", p.txHash)} target="_blank" rel="noreferrer">tx</a>}
-              {p.status === "needs_funds" && <button className="font-semibold text-action underline" onClick={() => setFunding(funding === p.id ? null : p.id)}>{funding === p.id ? "Hide" : "Fund it"}</button>}
-              {p.status === "awaiting_owner" && <>
-                <button className="font-semibold text-action underline" disabled={busy} onClick={() => decide(p.id, "execute")}>Approve</button>
-                <button className="underline" disabled={busy} onClick={() => decide(p.id, "cancel")}>Decline</button>
-              </>}
-            </span>
-            {funding === p.id && <div className="w-full"><FundingProposal accountId={d.id} paymentId={p.id} sign={sign} onDone={refresh} explorer={(h) => explorer("tx", h)} /></div>}
-          </li>
-        ))}
-      </ul>
+      <Section id="receipts" title="Receipts" lede="Every payment request, paid or refused, with the reason and the Stellar transaction.">
+        {d.payments.length === 0 && <p className="text-muted">No payment requests yet. {active.length ? "Try one from a grant above, or ask the assistant." : "Give an agent a grant first."}</p>}
+        <ul className="panel divide-y divide-line overflow-hidden empty:hidden">
+          {d.payments.map((p) => (
+            <li key={p.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-5 py-4 text-sm">
+              <span className={`chip w-24 justify-center ${CHIP[p.status] ?? "border-line text-muted"}`}>{STATUS[p.status] ?? p.status}</span>
+              <span className="min-w-0 flex-1">
+                <span className="num text-lg">{p.amount}</span> <span className="text-muted">USDC to</span> <span className="font-semibold">{p.recipientLabel ?? short(p.recipient)}</span>
+                {p.memo && <span className="text-muted">, {p.memo}</span>}
+                {p.reason && <span className={`block text-xs ${p.status === "refused" || p.status === "failed" ? "text-danger" : "text-muted"}`}>{reason(p.reason).replace(/^./, (x) => x.toUpperCase())}</span>}
+              </span>
+              <span className="flex items-center gap-3 text-xs text-muted">
+                {d.grants.find((g) => g.id === p.grant)?.label}
+                {p.txHash && <a className="font-semibold text-ink underline" href={explorer("tx", p.txHash)} target="_blank" rel="noreferrer">Transaction</a>}
+                {p.status === "needs_funds" && <button className="btn btn-secondary min-h-9 px-3 text-xs" onClick={() => setFunding(funding === p.id ? null : p.id)}>{funding === p.id ? "Hide" : "Fund it"}</button>}
+                {p.status === "awaiting_owner" && <>
+                  <button className="btn btn-primary min-h-9 px-3 text-xs" disabled={busy} onClick={() => decide(p.id, "execute")}>Approve</button>
+                  <button className="btn btn-secondary min-h-9 px-3 text-xs" disabled={busy} onClick={() => decide(p.id, "cancel")}>Decline</button>
+                </>}
+              </span>
+              {funding === p.id && <div className="w-full"><FundingProposal accountId={d.id} paymentId={p.id} sign={sign} onDone={refresh} explorer={(h) => explorer("tx", h)} /></div>}
+            </li>
+          ))}
+        </ul>
+      </Section>
     </>
   );
 }
@@ -271,25 +299,31 @@ function GrantCard({ g, busy, explorer, ownerAction, pay }: {
   const [memo, setMemo] = useState("");
   const live = g.status === "active" && o && !o.expired;
   return (
-    <article className={`rounded-[2rem] border bg-surface p-6 ${live ? "border-line" : "border-line opacity-70"}`}>
-      <div className="flex items-baseline justify-between gap-3">
-        <h3 className="font-semibold">{g.label}</h3>
-        <span className={`text-xs font-semibold ${live ? "text-room" : "text-muted"}`}>{g.status === "revoked" ? "Revoked" : o?.expired ? "Expired" : "Active"}</span>
+    <article className={`panel flex flex-col overflow-hidden bg-surface ${live ? "" : "opacity-70"}`}>
+      <div className="flex items-start justify-between gap-3 border-b-[1.5px] border-ink p-5">
+        <div className="min-w-0">
+          <h3 className="wide truncate text-xl font-black">{g.label}</h3>
+          <p className="mt-0.5 font-mono text-xs text-muted">Agent key {short(g.delegate)}{g.grantId ? `, grant ${g.grantId}` : ""}</p>
+        </div>
+        <span className={`chip shrink-0 ${live ? "border-room text-room" : "border-line text-muted"}`}>{g.status === "revoked" ? "Revoked" : o?.expired ? "Expired" : g.status === "pending" ? "Pending" : "Active"}</span>
       </div>
-      <p className="mt-1 font-mono text-xs text-muted">Agent key {short(g.delegate)}{g.grantId ? ` · grant #${g.grantId}` : ""}</p>
       {o && (
         <>
-          <p className="mt-3 text-sm">Up to <b>{o.maxPerPayment}</b> per payment, <b>{o.periodCap}</b> per {o.periodDays} days{o.lifetimeCap ? <>, <b>{o.lifetimeCap}</b> in total</> : ""}. Until {when(o.validUntil)}.</p>
-          <div className="mt-3 space-y-2">
-            <Meter label={`This window, ends ${when(o.windowEndsAt)}`} used={o.windowSpent} cap={o.periodCap} />
+          <dl className="grid grid-cols-3 gap-3 border-b-[1.5px] border-ink p-5 text-sm">
+            <div><dt className="text-muted">Per payment</dt><dd className="num text-2xl">{o.maxPerPayment}</dd></div>
+            <div><dt className="text-muted">Per {o.periodDays} days</dt><dd className="num text-2xl">{o.periodCap}</dd></div>
+            <div><dt className="text-muted">Ends</dt><dd className="num text-2xl">{when(o.validUntil)}</dd></div>
+          </dl>
+          <div className="space-y-3 border-b-[1.5px] border-ink p-5">
+            <Meter label={`This window, resets ${when(o.windowEndsAt)}`} used={o.windowSpent} cap={o.periodCap} />
             {o.lifetimeCap && <Meter label="Lifetime" used={o.lifetimeSpent} cap={o.lifetimeCap} />}
+            <p className="text-xs text-muted">Pays only: {o.recipients.map((r) => r.label ?? short(r.address)).join(", ")}</p>
           </div>
-          <p className="mt-3 text-xs text-muted">May pay: {o.recipients.map((r) => r.label ?? short(r.address)).join(", ")}</p>
         </>
       )}
       {live && (
-        <div className="mt-4 border-t border-line pt-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Pay as this agent</p>
+        <div className="p-5">
+          <p className="text-sm font-semibold">Pay as this agent</p>
           <div className="mt-2 grid grid-cols-[1fr_6rem] gap-2">
             <select className="field" value={to} onChange={(e) => setTo(e.target.value)} aria-label="Vendor">
               {o!.recipients.map((r) => <option key={r.address} value={r.address}>{r.label ?? short(r.address)}</option>)}
@@ -299,14 +333,16 @@ function GrantCard({ g, busy, explorer, ownerAction, pay }: {
           <input className="field mt-2" placeholder="What for (optional)" maxLength={40} value={memo} onChange={(e) => setMemo(e.target.value)} />
           <div className="mt-3 flex flex-wrap gap-3">
             <button className="btn btn-primary" disabled={busy || !amount || !to} onClick={() => pay({ grant: g.id, recipient: to, amount, memo: memo || undefined })}>Request payment</button>
-            <button className="btn" disabled={busy} onClick={() => ownerAction(`grants/${g.id}/revoke-drafts`, {}, `${g.label} can no longer pay. Revoked on chain.`, () => `grants/${g.id}/revoke-confirm`)}>Revoke</button>
+            <button className="btn btn-secondary" disabled={busy} onClick={() => ownerAction(`grants/${g.id}/revoke-drafts`, {}, `${g.label} can no longer pay. Revoked on chain.`, () => `grants/${g.id}/revoke-confirm`)}>Revoke</button>
           </div>
         </div>
       )}
-      <div className="mt-3 flex gap-3 text-xs">
-        {g.createTx && <a className="text-action underline" href={explorer("tx", g.createTx)} target="_blank" rel="noreferrer">Grant tx</a>}
-        {g.revokeTx && <a className="text-action underline" href={explorer("tx", g.revokeTx)} target="_blank" rel="noreferrer">Revoke tx</a>}
-      </div>
+      {(g.createTx || g.revokeTx) && (
+        <div className="mt-auto flex gap-4 border-t border-line px-5 py-3 text-xs">
+          {g.createTx && <a className="font-semibold underline" href={explorer("tx", g.createTx)} target="_blank" rel="noreferrer">Grant transaction</a>}
+          {g.revokeTx && <a className="font-semibold underline" href={explorer("tx", g.revokeTx)} target="_blank" rel="noreferrer">Revoke transaction</a>}
+        </div>
+      )}
     </article>
   );
 }
@@ -321,13 +357,13 @@ function NewGrant({ busy, known, ownerAction }: { busy: boolean; known: { label:
   const [vendors, setVendors] = useState<{ label: string; address: string }[]>(known.length ? [known[0]!] : [{ label: "", address: "" }]);
   const edit = (i: number, k: "label" | "address", v: string) => setVendors((vs) => vs.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
   if (!open) return (
-    <button className="flex min-h-48 items-center justify-center rounded-[2rem] border border-dashed border-line p-6 text-sm font-semibold text-action hover:border-action" onClick={() => setOpen(true)}>
-      + Give an agent a grant
+    <button className="flex min-h-64 flex-col items-center justify-center gap-2 rounded-[1.5rem] border-2 border-dashed border-ink/40 p-6 font-bold transition-colors hover:border-ink hover:bg-stellar" onClick={() => setOpen(true)}>
+      <span aria-hidden="true" className="wide text-4xl font-black">+</span>Give an agent a grant
     </button>
   );
   return (
-    <article className="rounded-[2rem] border border-action/40 bg-surface p-6">
-      <h3 className="font-semibold">New grant</h3>
+    <article className="panel bg-surface p-5">
+      <h3 className="wide text-xl font-black">New grant</h3>
       <p className="mt-1 text-xs text-muted">Equora makes a fresh key for this agent. It can pay only these vendors, only within these caps, until you revoke it.</p>
       <div className="mt-3 grid grid-cols-2 gap-3">
         <label className="col-span-2 text-sm text-muted">Agent name<input className="field" maxLength={40} value={label} onChange={(e) => setLabel(e.target.value)} /></label>
@@ -352,7 +388,7 @@ function NewGrant({ busy, known, ownerAction }: { busy: boolean; known: { label:
           label, maxPerPayment: per, periodCap: cap, lifetimeCap: lifetime || null, periodDays: 30, validDays: Number(validDays),
           recipients: vendors.map((v) => ({ address: v.address, label: v.label || null })),
         }, `${label} can now pay within its limits.`, (draft) => `grants/${draft.grant}/confirm`).then((ok) => ok && setOpen(false))}>Sign grant</button>
-        <button className="btn" onClick={() => setOpen(false)}>Cancel</button>
+        <button className="btn btn-secondary" onClick={() => setOpen(false)}>Cancel</button>
       </div>
     </article>
   );

@@ -78,7 +78,7 @@ export function MonitorPanel({ sign, explorer, onChange }: { sign: (xdr: string)
   const resolved = r?.findings.filter((f) => f.resolvedAt) ?? [];
   const failed = r?.sources?.filter((s) => !s.ok) ?? [];
   return (
-    <section className="mt-10 rounded-3xl border border-line p-5" aria-labelledby="risk-title">
+    <section className="panel mt-14 p-6" aria-labelledby="risk-title">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h2 id="risk-title" className="font-display text-xl">Risk and recovery</h2>
         <button className="btn btn-secondary" disabled={busy} onClick={() => void check()}>{busy ? "Checking…" : "Check now"}</button>
