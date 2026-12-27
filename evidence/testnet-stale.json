@@ -1,0 +1,74 @@
+{
+  "network": "stellar testnet",
+  "ranAt": "2026-12-27T01:37:02.732Z",
+  "xoxnoAccount": "410",
+  "note": "XOXNO's price cannot be made stale on demand, so a local RPC proxy marked only get_market_indexes_detailed results stale. All positions, simulations and transactions are real testnet state.",
+  "injectedStaleReads": 5,
+  "transactions": {
+    "supply": "6c365f83aeedd2ce343161de93dc89880ccadcd0dd19611f6f15102fb2cc5ded",
+    "borrow": "0888bc4d17673585dcf42d854f64ec154a2da9d1d6fc5649e2857e42192bab7a",
+    "repayWhileStale": "4b740083a9c108f58aaed9e0021ddc195bc3910157c477bbe8365b20cc44b371",
+    "withdrawWhileStale": "55d113c8dacf1d30638be99f0351b79544c28bec356b96dbf7e015ed70234b22"
+  },
+  "steps": [
+    {
+      "check": "sign-in recorded the Stellar + Base pair both wallets signed"
+    },
+    {
+      "check": "the background worker read the Base loan and CCTP transfers as well as Stellar",
+      "sources": [
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "credit:ok",
+        "xoxno:ok",
+        "morpho:ok",
+        "bridge:ok"
+      ]
+    },
+    {
+      "check": "with the price reported stale, the market shows a stale-price blocker",
+      "blockers": [
+        "XOXNO's XLM price is stale or failed its checks.",
+        "XOXNO's USDC price is stale or failed its checks."
+      ]
+    },
+    {
+      "check": "a quote for more debt is blocked by the stale price"
+    },
+    {
+      "check": "borrowing more is refused"
+    },
+    {
+      "check": "supplying more collateral is refused too (no new risk on unknown prices)"
+    },
+    {
+      "check": "the worker records a stale-price finding on the open position",
+      "worker": "monitor GDDO3U…: 3 open (0 danger), 0 recovered, 0 failed reads"
+    },
+    {
+      "check": "repaying in full works while the price is stale; debt is zero on chain"
+    },
+    {
+      "check": "withdrawing all XLM works while the price is stale"
+    },
+    {
+      "check": "with fresh prices the position's findings, stale included, are resolved"
+    }
+  ]
+}

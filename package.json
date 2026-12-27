@@ -33,7 +33,8 @@
     "test:agent": "tsx scripts/agent-testnet.ts",
     "test:shortfall": "tsx scripts/shortfall-testnet.ts",
     "test:xoxno": "tsx scripts/xoxno-testnet.ts",
-    "test:risk": "tsx scripts/risk-testnet.ts"
+    "test:risk": "tsx scripts/risk-testnet.ts",
+    "test:stale": "tsx scripts/stale-testnet.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

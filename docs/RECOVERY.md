@@ -86,7 +86,8 @@ Transfers: the worker keeps retrying, and "Receive USDC" on the transfer lets yo
 ## 4. What Equora settles on its own, and what it never does
 
 The risk monitor (`pnpm monitor`, and "Check now" on the Accounts page) is rule-based and uses no
-model. It may:
+model. It watches every owner with a credit account or a Stellar + Base pair proven at sign-in,
+including that owner's Base Morpho loan and CCTP transfers. It may:
 
 - hand a payment back to you when its signer stopped before signing: no hash was stored, so
   nothing was sent. You approve it again, and it pays once;
@@ -95,7 +96,8 @@ model. It may:
   "unknown" and you are told to check the explorer and not pay again;
 - mark a grant revoked when the contract shows it revoked.
 
-It never borrows, repays, sells collateral, signs for you or retries a payment. If a source cannot
+It never borrows, repays, sells collateral, signs for you or retries a payment. When XOXNO's price is
+stale, new borrowing and new collateral are refused, but repaying and withdrawing are not. If a source cannot
 be read, its findings say so ("Could not read …"), nothing about it is treated as safe or zero, and
 its earlier findings are kept until it reads again.
 
@@ -108,3 +110,6 @@ Every claim in `evidence/` names a real testnet transaction. Open it on
 - `testnet-shortfall.json`: a short payment, its funding proposal and the owner's top-up.
 - `testnet-xoxno.json`: supply, borrow, top-up, payment, full repay and full withdraw on XOXNO.
 - `testnet-risk.json`: an off-app revocation, signer recovery, a stale read, and XOXNO stress.
+- `testnet-stale.json`: with XOXNO's price reported stale, borrowing and supplying are refused while
+  repaying in full and withdrawing all XLM still work. The staleness is injected by a local RPC proxy;
+  positions and transactions are real.
