@@ -12,6 +12,10 @@ export const STELLAR_MAINNET = "Public Global Stellar Network ; September 2015";
 export const STELLAR_TESTNET = "Test SDF Network ; September 2015";
 const PUBNET = "stellar:pubnet";
 const TESTNET = "stellar:testnet";
+/** The network the app's credit accounts live on. The wallet connects and signs there. */
+const APP_MAINNET = process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet";
+const APP_CHAIN = APP_MAINNET ? PUBNET : TESTNET;
+const APP_PASSPHRASE = APP_MAINNET ? STELLAR_MAINNET : STELLAR_TESTNET;
 
 export const BRIM_PROJECT_ID = process.env.NEXT_PUBLIC_BRIM_PROJECT_ID ?? "";
 const BRIM_API = process.env.NEXT_PUBLIC_BRIM_API_URL || "https://api-brim.3rike.com";
@@ -34,8 +38,8 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
   if (!BRIM_PROJECT_ID) return <>{children}</>;
   return (
     <ConnectProvider
-      options={{ projectId: BRIM_PROJECT_ID, apiUrl: BRIM_API, chains: [PUBNET, TESTNET], walletConnectProjectId: process.env.NEXT_PUBLIC_REOWN_PROJECT_ID || undefined }}
-      appearance={{ themeMode: "light", themeVariables: { "--brim-accent": "#0052ff" } } as never}>
+      options={{ projectId: BRIM_PROJECT_ID, apiUrl: BRIM_API, chains: APP_MAINNET ? [PUBNET, TESTNET] : [TESTNET, PUBNET], walletConnectProjectId: process.env.NEXT_PUBLIC_REOWN_PROJECT_ID || undefined }}
+      appearance={{ themeMode: "light", themeVariables: { "--brim-accent": "#0e1030" } } as never}>
       {children}
     </ConnectProvider>
   );
@@ -46,21 +50,22 @@ function useBrimWallet(): StellarWallet {
   const modal = useConnectModal();
   const main = useActiveAccount(PUBNET);
   const test = useActiveAccount(TESTNET);
+  const account = APP_MAINNET ? main : test;
   return {
-    address: main?.address ?? null,
-    passphrase: main ? STELLAR_MAINNET : null,
+    address: account?.address ?? null,
+    passphrase: account ? APP_PASSPHRASE : null,
     kit: "Brim",
-    connect: async () => modal.open(PUBNET),
-    disconnect: async () => { if (client && main) await client.disconnectWallet(main.connectionId); },
+    connect: async () => modal.open(APP_CHAIN),
+    disconnect: async () => { if (client && account) await client.disconnectWallet(account.connectionId); },
     async signMessage(message) {
-      if (!client || !main) throw new Error("Connect a Stellar wallet first.");
-      const res = await client.signMessage<{ signedMessage: string }>(main, message);
+      if (!client || !account) throw new Error("Connect a Stellar wallet first.");
+      const res = await client.signMessage<{ signedMessage: string }>(account, message);
       if (!res?.signedMessage) throw new Error("The Stellar wallet did not sign.");
       return res.signedMessage;
     },
     async signTransaction(xdr, passphrase) {
       const target = passphrase === STELLAR_TESTNET ? test : main;
-      if (!client || !target) throw new Error(passphrase === STELLAR_TESTNET ? "Your Stellar wallet is not connected on testnet." : "Connect a Stellar wallet first.");
+      if (!client || !target) throw new Error(`Your Stellar wallet is not connected on ${passphrase === STELLAR_TESTNET ? "testnet" : "mainnet"}. Reconnect it from Your wallets.`);
       // Brim checks the wallet returned this exact transaction, signed by this account on this network.
       const res = await client.signTransaction<{ signedTxXdr: string }>(target, xdr);
       if (!res?.signedTxXdr) throw new Error("The Stellar wallet did not sign.");
