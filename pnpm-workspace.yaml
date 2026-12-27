@@ -11,3 +11,7 @@ allowBuilds:
   # keccak falls back to its JS build; protobufjs's script only checks its own version.
   keccak: false
   protobufjs: false
+overrides:
+  # rpc-websockets require()s uuid, and uuid 14 is ESM-only: Vercel's runtime refuses that require.
+  # It only calls uuid.v1(), which v11 still ships as CommonJS.
+  "rpc-websockets>uuid": "^11.1.0"
