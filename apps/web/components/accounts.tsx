@@ -5,6 +5,7 @@ import { useSession } from "../lib/session";
 import { sendStellar } from "../lib/wallets";
 import { AgentChat } from "./agent-chat";
 import { FundingProposal } from "./funding-proposal";
+import { Intents } from "./intents";
 import { XoxnoPanel } from "./xoxno-panel";
 import { MonitorPanel } from "./monitor-panel";
 import { Band, BandStats, Shell } from "./shell";
@@ -22,7 +23,10 @@ type OwnerAction = (path: string, body: object, done: string, confirm?: (draft: 
 type Payment = { id: string; grant: string; by: string; recipient: string; recipientLabel: string | null; amount: string; memo: string | null; status: string; reason: string | null; txHash: string | null; at: string };
 type Detail = {
   id: string; name: string; contract: string; env: string; walletUsdc: string; delegatePayments: boolean;
-  chain: { balance: string; spendable: string; floor: string; paused: boolean; windowCap: string | null; windowSpent: string; windowEndsAt: number; periodDays: number; activeGrants: number };
+  chain: {
+    balance: string; spendable: string; floor: string; paused: boolean; windowCap: string | null; windowSpent: string; windowEndsAt: number; periodDays: number; activeGrants: number;
+    intents: boolean; reserved: string; free: string; windowCommitted: string; activeIntents: number;
+  };
   grants: Grant[]; recipients: { label: string; address: string }[]; payments: Payment[];
 };
 
@@ -189,9 +193,11 @@ function Console({ d, busy, ownerAction, testUsdc }: { d: Detail; busy: boolean;
     <>
       <BandStats items={[
         { label: "Balance", value: <>{c.balance}<span className="ml-1.5 text-xl">USDC</span></>, sub: `Your wallet holds ${d.walletUsdc} USDC` },
-        { label: "Agents can spend", value: c.paused ? "0" : c.spendable, sub: `${c.floor} USDC protected` },
-        { label: "Spent this window", value: c.windowSpent, sub: `of ${c.windowCap ?? "no cap"}, resets ${when(c.windowEndsAt)}` },
-        { label: "Status", value: <span className={c.paused ? "text-danger" : ""}>{c.paused ? "Paused" : "Live"}</span>, sub: `${c.activeGrants} active grant${c.activeGrants === 1 ? "" : "s"}` },
+        c.intents
+          ? { label: "Reserved for intents", value: c.reserved, sub: `${c.free} free; ${c.activeIntents} open intent${c.activeIntents === 1 ? "" : "s"}` }
+          : { label: "Agents can spend", value: c.paused ? "0" : c.spendable, sub: `${c.floor} USDC protected` },
+        { label: "Spent this window", value: c.windowSpent, sub: `${Number(c.windowCommitted) > 0 ? `+${c.windowCommitted} committed to intents, ` : ""}of ${c.windowCap ?? "no cap"}, resets ${when(c.windowEndsAt)}` },
+        { label: "Status", value: <span className={c.paused ? "text-danger" : ""}>{c.paused ? "Paused" : "Live"}</span>, sub: `${c.activeGrants} active grant${c.activeGrants === 1 ? "" : "s"}${c.intents ? `; agents can spend ${c.paused ? "0" : c.spendable}, ${c.floor} protected` : ""}` },
       ]} />
       <div className="mt-8"><Meter label="All agents together, this window" used={c.windowSpent} cap={c.windowCap} /></div>
       <div className="mt-8 flex flex-wrap items-end gap-3">
@@ -257,6 +263,10 @@ function AccountView({ d, busy, explorer, ownerAction, pay, run, sign, refresh }
           {d.grants.map((g) => <GrantCard key={g.id} g={g} busy={busy} explorer={explorer} ownerAction={ownerAction} pay={pay} />)}
           <NewGrant busy={busy} known={d.recipients} ownerAction={ownerAction} />
         </div>
+      </Section>
+
+      <Section id="intents" title="Liquidity intents" lede="Exact obligations held on Stellar: one payee, one amount, one deadline. Cash is reserved until the intent is funded, then it settles once, in full, under its grant.">
+        <Intents accountId={d.id} grants={d.grants} known={d.recipients} enabled={d.chain.intents} sign={sign} explorer={(h) => explorer("tx", h)} onChange={refresh} />
       </Section>
 
       <Section id="receipts" title="Receipts" lede="Every payment request, paid or refused, with the reason and the Stellar transaction.">
