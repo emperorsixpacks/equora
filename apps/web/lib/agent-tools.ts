@@ -4,7 +4,7 @@ import { fromRaw } from "../../../packages/credit/src/index";
 import type { CreditService } from "../../../packages/credit/src/service";
 import type { Card, Params, Tool } from "./agent";
 import { fundingRouter } from "./funding";
-import { riskFor } from "./risk";
+import { monitor } from "./monitor";
 
 type Detail = Awaited<ReturnType<CreditService["detail"]>>;
 const AMOUNT = "^\\d{1,12}(\\.\\d{1,7})?$";
@@ -25,6 +25,8 @@ const WHY: Record<string, string> = {
 };
 const why = (code: string | null) => (code ? WHY[code] ?? code : "");
 const SHORTFALL = new Set(["INSUFFICIENT_FUNDS", "PROTECTED_BALANCE"]);
+/** Monitor findings that need the owner to resume or settle something. */
+const RECOVERY = new Set(["payment-unsettled", "payment-interrupted", "funded-not-paid", "blocked", "slow"]);
 
 /**
  * Every ID the model may use, assigned here from the owner's own records in a stable order. The model
@@ -225,19 +227,30 @@ function buildTools(o: { svc: CreditService; owner: string; base: Address; solan
     },
     {
       name: "get_position_risk",
-      description: "The owner's Base Morpho loan: collateral, debt, loan-to-value, liquidation threshold, rate and warnings.",
+      description: "Risk across the owner's XOXNO positions, Base Morpho loan, credit accounts, grants, payments and bridge transfers, from Equora's rule-based monitor: findings with severity and the owner's next step, hypothetical stress rows, and any source that could not be read. Read-only.",
       parameters: params({}),
       async run() {
-        const { facts } = await riskFor(o.base, null);
-        const high = facts.warnings.find((w) => w.severity === "danger");
-        const stale = facts.warnings.find((w) => w.severity === "caution");
-        return {
-          result: facts, summary: `risk ${facts.warnings.length} warnings`,
-          card: high
-            ? { type: "HIGH_RISK", title: high.title, lines: [high.detail] }
-            : stale ? { type: "DATA_STALE", title: stale.title, lines: [stale.detail] }
-            : { type: "RISK", title: `Loan-to-value ${facts.figures.loanToValue}`, lines: [`Debt ${facts.figures.debt}`, `Liquidation at ${facts.figures.liquidationThreshold}`] },
+        // Read-only for the agent: settling and syncing happen in the owner's check and the worker.
+        const r = await (await monitor()).scan({ stellar: o.owner, base: o.base }, { by: "owner", recover: false });
+        const open = r.findings.filter((f) => !f.resolvedAt);
+        const failed = r.sources.filter((x) => !x.ok);
+        const result = {
+          checkedAt: r.checkedAt,
+          findings: open.map((f) => ({ severity: f.severity, title: f.title, detail: f.detail, source: f.source.label, nextStep: f.action?.label ?? null })),
+          unreadSources: failed.map((x) => `${x.label}: ${x.error}`),
+          xoxnoPositions: r.positions.map((p) => ({
+            account: p.id, debtUsdc: fromRaw(p.debtUsdc), health: p.healthWad === null ? "no debt" : (Number(BigInt(p.healthWad) / 10n ** 14n) / 1e4).toFixed(2),
+            hypotheticalFalls: p.stress.map((x) => ({ xlmFalls: `${Number(x.dropBps) / 100}%`, health: x.healthWad === null ? null : (Number(BigInt(x.healthWad) / 10n ** 14n) / 1e4).toFixed(2), repayToStayClear: fromRaw(x.repayToSurvive) })),
+          })),
         };
+        const danger = open.find((f) => f.severity === "danger");
+        const recovery = open.find((f) => RECOVERY.has(f.code));
+        const stale = failed[0] ?? null;
+        const card: Card = danger ? { type: "HIGH_RISK", title: danger.title, lines: [danger.detail] }
+          : recovery ? { type: "RECOVERY_REQUIRED", title: recovery.title, lines: [recovery.detail] }
+          : stale || open.some((f) => f.code === "stale") ? { type: "DATA_STALE", title: stale ? `Could not read ${stale.label}` : "Price data is stale", lines: ["Nothing from it is assumed. Borrowing from it is blocked; repaying still works."] }
+          : { type: "RISK", title: open.length ? `${open.length} item${open.length > 1 ? "s" : ""} to note` : "Nothing needs attention", lines: open.slice(0, 3).map((f) => f.title) };
+        return { result, summary: `monitor ${open.length} findings, ${failed.length} unread`, card };
       },
     },
   ];

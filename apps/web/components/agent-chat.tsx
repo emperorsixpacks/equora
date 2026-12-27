@@ -18,11 +18,11 @@ const PROMPTS = [
 const TONE: Record<string, string> = {
   PAID: "border-room/50 bg-room/10", READY_TO_PAY: "border-room/40", OWNER_APPROVAL_REQUIRED: "border-action/60 bg-action/5",
   PAYMENT_PENDING: "border-line", FUNDING_PROPOSAL: "border-caution/50 bg-caution/5", DENIED: "border-danger/40 bg-danger/5", NEEDS_FUNDS: "border-caution/50 bg-caution/10",
-  HIGH_RISK: "border-danger/50 bg-danger/10", DATA_STALE: "border-caution/50", ACCOUNT: "border-line", GRANT: "border-line", RISK: "border-line",
+  HIGH_RISK: "border-danger/50 bg-danger/10", DATA_STALE: "border-caution/50", RECOVERY_REQUIRED: "border-caution/60 bg-caution/5", ACCOUNT: "border-line", GRANT: "border-line", RISK: "border-line",
 };
 const LABEL: Record<string, string> = {
   PAID: "Paid", READY_TO_PAY: "Would pass", OWNER_APPROVAL_REQUIRED: "Needs your approval", PAYMENT_PENDING: "Pending", DENIED: "Refused",
-  NEEDS_FUNDS: "Needs funds", FUNDING_PROPOSAL: "Shortfall: your decision", HIGH_RISK: "High risk", DATA_STALE: "Data stale", ACCOUNT: "Account", GRANT: "Grant", RISK: "Loan",
+  NEEDS_FUNDS: "Needs funds", FUNDING_PROPOSAL: "Shortfall: your decision", HIGH_RISK: "High risk", DATA_STALE: "Data stale", RECOVERY_REQUIRED: "Needs recovery", ACCOUNT: "Account", GRANT: "Grant", RISK: "Loan",
 };
 
 export function AgentChat({ onChange, explorer, sign }: { onChange: () => void; explorer: (hash: string) => string; sign: (xdr: string) => Promise<string> }) {
