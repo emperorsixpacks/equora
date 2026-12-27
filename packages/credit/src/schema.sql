@@ -135,3 +135,13 @@ CREATE TABLE IF NOT EXISTS monitor_runs (
   at         timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS monitor_runs_owner ON monitor_runs (env, owner, at DESC);
+
+-- A Stellar wallet and a Base wallet proven together at sign-in (both signed the same challenge).
+-- Lets the background monitor watch that owner's Base loan and CCTP transfers too.
+CREATE TABLE IF NOT EXISTS owner_links (
+  env        text NOT NULL CHECK (env IN ('testnet', 'mainnet')),
+  stellar    text NOT NULL,
+  base       text NOT NULL,
+  linked_at  timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (env, stellar, base)
+);

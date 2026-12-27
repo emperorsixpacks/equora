@@ -1,6 +1,7 @@
 /**
- * The risk monitor worker: every MONITOR_INTERVAL_SECS (default 60) it checks every owner with a
- * credit account on CREDIT_ENV, settles what can be settled safely and stores findings. It needs no
+ * The risk monitor worker: every MONITOR_INTERVAL_SECS (default 60) it checks every owner on
+ * CREDIT_ENV with a credit account or a wallet pair proven at sign-in (their Base loan and CCTP
+ * transfers too), settles what can be settled safely and stores findings. It needs no
  * model and no owner keys, and it never borrows, repays, sells or retries a payment. Run it apart from
  * the bridge worker so neither can stall the other.
  *   pnpm monitor           keep running
@@ -8,11 +9,12 @@
  */
 import { setDefaultAutoSelectFamilyAttemptTimeout } from "node:net";
 import { createMonitor } from "../../../packages/credit/src/monitor";
-import { XOXNO_APP_LTV_BPS, creditServiceFromEnv, xoxnoFromEnv } from "../../../packages/credit/src/setup";
+import { XOXNO_APP_LTV_BPS, creditServiceFromEnv, morphoRiskFromEnv, transfersFromEnv, xoxnoFromEnv } from "../../../packages/credit/src/setup";
 
 setDefaultAutoSelectFamilyAttemptTimeout(2000);
 const svc = await creditServiceFromEnv(process.env);
-const m = createMonitor({ svc, xoxno: xoxnoFromEnv(process.env), appLtvBps: XOXNO_APP_LTV_BPS });
+const transfers = transfersFromEnv(process.env);
+const m = createMonitor({ svc, xoxno: xoxnoFromEnv(process.env), appLtvBps: XOXNO_APP_LTV_BPS, morpho: morphoRiskFromEnv(process.env), transfers: transfers.list });
 const every = Math.max(15, Number(process.env.MONITOR_INTERVAL_SECS ?? 60)) * 1000;
 
 let stopping = false;
@@ -24,4 +26,4 @@ do {
   if (process.argv.includes("--once")) break;
   while (!stopping && Date.now() - t < every) await new Promise((r) => setTimeout(r, 1000));
 } while (!stopping);
-await svc.store.close();
+await Promise.all([svc.store.close(), transfers.close()]);

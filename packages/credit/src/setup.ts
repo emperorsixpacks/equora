@@ -3,7 +3,13 @@
  * worker run the same configuration. Secrets stay in the environment; nothing here logs them.
  */
 import { Asset } from "@stellar/stellar-sdk";
+import { createPublicClient, http, type Address, type PublicClient } from "viem";
+import { base } from "viem/chains";
 import { cctp } from "../../config/src/index";
+import { defaultRouteId, morphoMarketConfig, morphoRoute } from "../../config/src/markets";
+import { createStore } from "../../db/src/index";
+import { createMorphoAdapter, pilotPolicy } from "../../lending/src/morpho";
+import { alerts } from "../../risk/src/alerts";
 import { createXoxno } from "../../lending/src/xoxno";
 import { CreditError, createCredit, signerKey } from "./index";
 import { createCreditService } from "./service";
@@ -49,4 +55,31 @@ export function xoxnoFromEnv(env: Env) {
     network: name, rpcUrl: stellarRpc(env, name), usdcIssuer: cctp[name].stellar.usdcIssuer,
     policy: { appLtvBps: XOXNO_APP_LTV_BPS, pilotCap: name === "mainnet" ? 250_000_000n : null },
   });
+}
+
+/** The owner's Base Morpho loan as rule-based alerts, read from Base (default route), for the monitor. */
+export function morphoRiskFromEnv(env: Env) {
+  const client = createPublicClient({ chain: base, transport: http(env.BASE_RPC_URL || undefined, { retryCount: 4, retryDelay: 800 }) });
+  const route = morphoRoute(defaultRouteId);
+  const adapter = createMorphoAdapter({ client: client as PublicClient, market: morphoMarketConfig(route), lagBlocks: 2n });
+  return async (owner: string) => {
+    const p = await adapter.getPosition(owner as Address);
+    return {
+      label: `Base mainnet, Morpho ${route.collateral.symbol}/USDC market`,
+      alerts: alerts({ collateral: p.collateral, debt: p.debt, loanBalance: p.loanBalance, price: p.market.price, stale: p.market.stale, lltv: p.market.lltv, policyLtv: pilotPolicy.policyLtv }),
+    };
+  };
+}
+
+/** The owner's CCTP transfers on BRIDGE_ENV, as the bridge worker records them. */
+export function transfersFromEnv(env: Env) {
+  if (!env.DATABASE_URL) throw new Error("Transfer tracking needs DATABASE_URL.");
+  const bridgeEnv = env.BRIDGE_ENV === "mainnet" ? "mainnet" : "testnet";
+  const store = createStore(env.DATABASE_URL);
+  return {
+    list: async (o: { stellar: string; base: string }) => (await store.list(bridgeEnv, o.base, o.stellar)).map((t) => ({
+      id: t.id, direction: t.direction, state: t.state, error: t.error, updatedAt: t.updatedAt ?? new Date(), amount: t.amount,
+    })),
+    close: () => store.close(),
+  };
 }

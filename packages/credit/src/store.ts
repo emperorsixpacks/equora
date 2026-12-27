@@ -127,7 +127,15 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
     payment: (accountId: string, id: string) => one(payment, "SELECT * FROM payment_requests WHERE account_id=$1 AND id=$2", [accountId, id]),
 
     // ----- Risk monitor -----
-    owners: async (env: CreditEnv) => (await pool.query("SELECT DISTINCT owner FROM credit_accounts WHERE env=$1", [env])).rows.map((r) => r.owner as string),
+    /** Every Stellar owner to watch: those with a credit account, and those who signed in with both wallets. */
+    owners: async (env: CreditEnv) => (await pool.query(
+      "SELECT owner FROM credit_accounts WHERE env=$1 UNION SELECT stellar FROM owner_links WHERE env=$1", [env])).rows.map((r) => r.owner as string),
+    /** Record a pair the sign-in proved (both wallets signed one challenge). */
+    linkOwner: (env: CreditEnv, stellar: string, base: string) => pool.query(
+      "INSERT INTO owner_links (env, stellar, base) VALUES ($1,$2,$3) ON CONFLICT (env, stellar, base) DO UPDATE SET linked_at=now()", [env, stellar, base]),
+    /** The Base wallet this owner signed in with most recently, if any. */
+    linkedBase: async (env: CreditEnv, stellar: string) =>
+      ((await pool.query("SELECT base FROM owner_links WHERE env=$1 AND stellar=$2 ORDER BY linked_at DESC LIMIT 1", [env, stellar])).rows[0]?.base as string | undefined) ?? null,
     /** The chain shows the grant revoked though the app never confirmed it: stop the signer using it. */
     markGrantRevoked: (id: string) => one(grant, "UPDATE account_grants SET status='revoked' WHERE id=$1 AND status='active' RETURNING *", [id]),
     /**

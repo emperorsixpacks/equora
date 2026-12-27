@@ -194,11 +194,12 @@ export function createMonitor(d: MonitorDeps) {
 
   return {
     scan,
-    /** The worker's pass: every owner with a credit account on this network. */
+    /** The worker's pass: every owner on this network with a credit account or a verified wallet pair. */
     async sweep(log: (line: string) => void = console.log) {
       for (const owner of await store.owners(env)) {
         try {
-          const r = await scan({ stellar: owner }, { by: "worker", recover: true });
+          // The Base wallet this owner proved at sign-in, so the Base loan and transfers are watched too.
+          const r = await scan({ stellar: owner, base: await store.linkedBase(env, owner) }, { by: "worker", recover: true });
           const open = r.findings.filter((f) => !f.resolvedAt);
           log(`monitor ${owner.slice(0, 6)}…: ${open.length} open (${open.filter((f) => f.severity === "danger").length} danger), ${r.recovered.length} recovered, ${r.sources.filter((s) => !s.ok).length} failed reads`);
         } catch (e) { log(`monitor ${owner.slice(0, 6)}…: ${err(e)}`); }
