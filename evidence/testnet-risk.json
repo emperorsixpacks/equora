@@ -1,16 +1,16 @@
 {
   "network": "stellar testnet",
-  "ranAt": "2026-12-27T01:22:46.007Z",
-  "creditAccount": "CA7WHJ2LY2JJF5DZFOETGXZAWC52EAK52QV6VL7C5ZHTGJ7R2LXKPLMY",
-  "xoxnoAccount": "409",
+  "ranAt": "2026-12-27T01:42:26.714Z",
+  "creditAccount": "CDBIZRX2DWKJ24LLX5RSLX5AVRCNFN733HHDBLULKBEZR5SB2F6AB6M4",
+  "xoxnoAccount": "411",
   "note": "Rule-based monitor; no model involved. Fixture rows for cases 2 and 3 were inserted into the app database to simulate a crashed signer and a transaction that never reached the network; every on-chain effect is a real testnet transaction.",
   "transactions": {
-    "revokeOutsideApp": "8606a7bd2f732ea73c84588d732fe266496e070d3875f52cbedb5ed2b028ddd7",
-    "recoveredPayment": "8d6eabd2b202743903c41e7142a037a9060844572d0aa96e9211aa340090a25d",
-    "xoxnoSupply": "979af4bac35c9d9c4638cc482358d37ccd211787f4b11a18d42180b034afe68a",
-    "xoxnoBorrow": "d85282badaddcd12ae892a4ddd3ea33f16316a5fb5c92b35589bb2c706813e94",
-    "xoxnoRepay": "b9ef15788c667897ff3eb4d36ec9068f10dd9475c83e09658036696763d242d5",
-    "xoxnoWithdraw": "793cd60b5e0c4984ebdf90465009ccf149e02bbb84144cb2774ef35d0c153e03"
+    "revokeOutsideApp": "19750b6aa777567e59b223d24330e2458de0b153915d6906f40e29157cffaa13",
+    "recoveredPayment": "8d0533c661959cc15183a7b02feaf60f1ce1cf90d32a216ba70ab550d40eb562",
+    "xoxnoSupply": "4c6b16aa57f7adf801f86abcda772b479ec846e123051ed81642bc3b51496637",
+    "xoxnoBorrow": "4efb44fea6ae5fb3a89db70cfc18e042ec8b69b11c9a26d732abdff8aa4004c1",
+    "xoxnoRepay": "3d486d84550d8598e55fa6dd0603cc66f98f9457a82dd9fa088c0e68799580ed",
+    "xoxnoWithdraw": "94dde8694cd395215efc5ed6c16e947c120cb5c8db4ac62ff285ce4de7b3437a"
   },
   "steps": [
     {
@@ -22,8 +22,8 @@
       "recovered": [
         {
           "kind": "grant",
-          "id": "9f8f8af1-d85a-47ef-9b08-d7a8246bd14e",
-          "account": "2c7f99ef-b05e-481c-ac02-ab1072cb9578",
+          "id": "ffdadb70-28af-4124-b32e-962022256e12",
+          "account": "a2e997b5-af85-4be8-b78a-21c164705046",
           "from": "active",
           "to": "revoked",
           "reason": "REVOKED_ON_CHAIN"
@@ -38,7 +38,7 @@
     },
     {
       "check": "approved once, paid exactly once (a second approval returns the same receipt)",
-      "tx": "8d6eabd2b202743903c41e7142a037a9060844572d0aa96e9211aa340090a25d"
+      "tx": "8d0533c661959cc15183a7b02feaf60f1ce1cf90d32a216ba70ab550d40eb562"
     },
     {
       "check": "a transaction that provably never landed is failed"
@@ -48,31 +48,31 @@
     },
     {
       "check": "dead RPC: findings say the data is unreadable, and none of the earlier ones are cleared",
-      "worker": "monitor GDDO3U…: 19 open (0 danger), 0 recovered, 18 failed reads"
+      "worker": "monitor GDDO3U…: 22 open (0 danger), 0 recovered, 21 failed reads"
     },
     {
       "check": "the next good read clears the stale findings"
     },
     {
       "check": "XOXNO loan: health, room for XLM to fall, and three hypothetical stress rows",
-      "health": "2786410386910159254",
+      "health": "2786410386910167252",
       "ltvBps": "2695",
       "stress": [
         {
           "dropBps": "1000",
-          "healthWad": "2507769348219143330",
+          "healthWad": "2507769348219150527",
           "liquidatable": false,
           "repayToSurvive": "0"
         },
         {
           "dropBps": "2000",
-          "healthWad": "2229128309528127404",
+          "healthWad": "2229128309528133802",
           "liquidatable": false,
           "repayToSurvive": "0"
         },
         {
           "dropBps": "3000",
-          "healthWad": "1950487270837111478",
+          "healthWad": "1950487270837117076",
           "liquidatable": false,
           "repayToSurvive": "0"
         }
