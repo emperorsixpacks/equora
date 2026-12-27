@@ -74,12 +74,23 @@ export function createCreditStore(connectionString: string, schemaPath = fileURL
       return { row: (await one(payment, "SELECT * FROM payment_requests WHERE account_id=$1 AND idempotency_key=$2", [p.accountId, p.key]))!, created: false };
     },
     /** Only one caller can move a request from created to signing. */
-    claimPayment: (id: string) => one(payment, "UPDATE payment_requests SET status='signing', updated_at=now() WHERE id=$1 AND status='created' RETURNING *", [id]),
+    claimPayment: (id: string) => one(payment, "UPDATE payment_requests SET status='signing', updated_at=now() WHERE id=$1 AND status IN ('created', 'awaiting_owner') RETURNING *", [id]),
+    cancelPayment: (accountId: string, id: string) => one(payment,
+      "UPDATE payment_requests SET status='cancelled', reason='OWNER_CANCELLED', updated_at=now() WHERE account_id=$1 AND id=$2 AND status='awaiting_owner' RETURNING *", [accountId, id]),
     setPayment: (id: string, patch: { status: string; reason?: string | null; txHash?: string; sequence?: bigint; ledger?: number | null }) => one(payment,
       `UPDATE payment_requests SET status=$2, reason=COALESCE($3, reason), tx_hash=COALESCE($4, tx_hash), sequence=COALESCE($5, sequence),
        ledger=COALESCE($6, ledger), updated_at=now() WHERE id=$1 RETURNING *`,
       [id, patch.status, patch.reason ?? null, patch.txHash ?? null, patch.sequence?.toString() ?? null, patch.ledger ?? null]),
     payments: (accountId: string, limit = 50) => many(payment, "SELECT * FROM payment_requests WHERE account_id=$1 ORDER BY created_at DESC LIMIT $2", [accountId, limit]),
+    // ----- Agent audit -----
+    addRun: async (env: CreditEnv, owner: string, runKey: string, model: string) =>
+      (await pool.query("INSERT INTO agent_runs (env, owner, run_key, model) VALUES ($1,$2,$3,$4) RETURNING id", [env, owner, runKey, model])).rows[0].id as string,
+    finishRun: (id: string, status: string, ms: number, error?: string) =>
+      pool.query("UPDATE agent_runs SET status=$2, ms=$3, error=$4 WHERE id=$1", [id, status, ms, error ?? null]),
+    addToolEvent: (e: { runId: string; tool: string; argsDigest: string; ok: boolean; summary: string; ms: number }) =>
+      pool.query("INSERT INTO tool_events (run_id, tool, args_digest, ok, summary, ms) VALUES ($1,$2,$3,$4,$5,$6)", [e.runId, e.tool, e.argsDigest, e.ok, e.summary.slice(0, 300), e.ms]),
+    toolEvents: async (runId: string) => (await pool.query("SELECT tool, ok, summary, ms FROM tool_events WHERE run_id=$1 ORDER BY id", [runId])).rows,
+
     payment: (accountId: string, id: string) => one(payment, "SELECT * FROM payment_requests WHERE account_id=$1 AND id=$2", [accountId, id]),
   };
 }

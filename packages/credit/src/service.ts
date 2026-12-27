@@ -73,6 +73,7 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
   const service = {
     env,
     flags: o.flags,
+    store,
 
     async list(owner: string) {
       const rows = await store.accounts(env, owner);
@@ -227,10 +228,11 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
     },
 
     /**
-     * Records the request (idempotent by key), previews it against the contract, and if it passes and
-     * delegate payments are on, signs and submits it with the grant's key. A refusal is a receipt too.
+     * Records the request (idempotent by key) and previews it against the contract. A refusal is a
+     * receipt too. With `execute`, a request that passes is signed and submitted at once with the
+     * grant's key; without it, the request waits for the owner to approve it (`awaiting_owner`).
      */
-    async requestPayment(owner: string, id: string, input: { grant: unknown; recipient: unknown; amount: unknown; memo?: unknown; idempotencyKey: unknown; by: "owner" | "agent" }) {
+    async requestPayment(owner: string, id: string, input: { grant: unknown; recipient: unknown; amount: unknown; memo?: unknown; idempotencyKey: unknown; by: "owner" | "agent" }, opts: { execute?: boolean } = {}) {
       const a = await ownAccount(owner, id);
       const row = await store.grant(a.id, String(input.grant ?? ""));
       if (!row?.grantId || row.status === "pending") throw new CreditError("NOT_FOUND", "No such grant.");
@@ -242,8 +244,23 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
 
       const { row: p, created } = await store.addPayment({ accountId: a.id, grantRow: row.id, key, by: input.by, recipient: input.recipient, amount: raw, memo });
       if (!created) return this.reconcile(a.id, p);
-
       const check = await credit.preview(a.contract, row.grantId, input.recipient, raw);
+      if (check.code !== "OK") return store.setPayment(p.id, { status: "refused", reason: check.code });
+      if (opts.execute === false) return store.setPayment(p.id, { status: "awaiting_owner" });
+      return this.execute(owner, id, p.id);
+    },
+
+    /** Signs and submits one recorded request with its grant's key, after checking it again on chain. */
+    async execute(owner: string, id: string, paymentId: string) {
+      const a = await ownAccount(owner, id);
+      const p = await store.payment(a.id, paymentId);
+      if (!p) throw new CreditError("NOT_FOUND", "No such payment.");
+      if (p.status !== "created" && p.status !== "awaiting_owner") return this.reconcile(a.id, p);
+      const row = (await store.grants(a.id)).find((g) => g.id === p.grantRow);
+      if (!row?.grantId) return store.setPayment(p.id, { status: "refused", reason: "GRANT_NOT_FOUND" });
+      const raw = BigInt(p.amount);
+      // The world may have moved since the preview: check the live contract state once more.
+      const check = await credit.preview(a.contract, row.grantId, p.recipient, raw);
       if (check.code !== "OK") return store.setPayment(p.id, { status: "refused", reason: check.code });
       if (!o.flags.delegatePayments) return store.setPayment(p.id, { status: "refused", reason: "DELEGATE_PAYMENTS_DISABLED" });
       if (env === "mainnet" && !o.flags.mainnetWrites) return store.setPayment(p.id, { status: "refused", reason: "MAINNET_WRITES_DISABLED" });
@@ -253,7 +270,7 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
       if (!sealed) return store.setPayment(p.id, { status: "refused", reason: "GRANT_REVOKED" });
       try {
         const sent = await credit.delegatePay({
-          contract: a.contract, grantId: row.grantId, sealedSecret: sealed, key: o.key(), recipient: input.recipient, amount: raw,
+          contract: a.contract, grantId: row.grantId, sealedSecret: sealed, key: o.key(), recipient: p.recipient, amount: raw,
           requestId: digest(`${a.id}:${p.id}`),
           onSubmitted: async (hash, sequence) => { await store.setPayment(p.id, { status: "submitted", txHash: hash, sequence }); },
         });
@@ -265,6 +282,14 @@ export function createCreditService(o: { credit: Credit; store: CreditStore; env
         if (current?.txHash && code !== "TX_REJECTED") return store.setPayment(p.id, { status: "unknown", reason: code });
         return store.setPayment(p.id, { status: current?.txHash ? "failed" : "refused", reason: code });
       }
+    },
+
+    /** The owner declines a request that is waiting for approval. */
+    async cancel(owner: string, id: string, paymentId: string) {
+      const a = await ownAccount(owner, id);
+      const p = await store.cancelPayment(a.id, paymentId);
+      if (!p) throw new CreditError("NOT_CANCELLABLE", "Only a request waiting for your approval can be cancelled.");
+      return p;
     },
 
     /** Settles a submitted or unknown payment from the chain. */

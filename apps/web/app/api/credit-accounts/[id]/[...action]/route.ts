@@ -36,6 +36,7 @@ export const GET = (_req: Request, context: Context) => handle(async () => {
  *   grants/:id/confirm { hash }        grants/:id/revoke-drafts        grants/:id/revoke-confirm { hash }
  *   preview { grant, recipient, amount }
  *   payments { grant, recipient, amount, memo?, idempotencyKey }   signed by the grant's own key, never the owner's
+ *   payments/:id/execute               approve a request waiting for the owner; payments/:id/cancel declines it
  */
 export const POST = (req: Request, context: Context) => handle(async () => {
   sameOrigin(req);
@@ -56,6 +57,9 @@ export const POST = (req: Request, context: Context) => handle(async () => {
       case "grants/:id/revoke-confirm": return json(await svc.confirmRevoke(owner, id, sub, String(body.hash ?? "")));
       case "preview": return json(await svc.preview(owner, id, String(body.grant ?? ""), body.recipient, body.amount));
       case "payments": return json(await svc.requestPayment(owner, id, { ...body, by: "owner" }));
+      // The owner approves or declines a request an agent drafted in chat.
+      case "payments/:id/execute": return json(await svc.execute(owner, id, sub));
+      case "payments/:id/cancel": return json(await svc.cancel(owner, id, sub));
       default: return json({ error: "not found" }, 404);
     }
   } catch (e) { return creditError(e) ?? Promise.reject(e); }

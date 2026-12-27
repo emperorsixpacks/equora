@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, short } from "../lib/api";
 import { useSession } from "../lib/session";
 import { sendStellar } from "../lib/wallets";
+import { AgentChat } from "./agent-chat";
 import { Shell } from "./shell";
 
 type Net = { env: "testnet" | "mainnet"; passphrase: string; rpc: string };
@@ -138,6 +139,7 @@ export function Accounts() {
                 testUsdc={() => run(async () => { await sign((await api<{ xdr: string }>("/api/credit-accounts", { action: "test-usdc", amount: "5" })).xdr); return "Bought 5 test USDC."; })} />
             )}
             {status && <p aria-live="polite" className={`mt-4 text-sm break-all ${status.failed ? "text-danger" : ""}`}>{status.text}</p>}
+            {list && <AgentChat explorer={(h) => explorer("tx", h)} onChange={() => { void load(); if (selected) void loadDetail(selected).catch(() => {}); }} />}
           </>
         )}
       </div>

@@ -57,3 +57,31 @@ CREATE TABLE IF NOT EXISTS payment_requests (
   UNIQUE (account_id, idempotency_key)
 );
 CREATE INDEX IF NOT EXISTS payment_requests_account ON payment_requests (account_id, created_at DESC);
+-- Requests an agent drafts in chat wait for the owner (awaiting_owner) and may be declined (cancelled).
+ALTER TABLE payment_requests DROP CONSTRAINT IF EXISTS payment_requests_status_check;
+ALTER TABLE payment_requests ADD CONSTRAINT payment_requests_status_check
+  CHECK (status IN ('created', 'awaiting_owner', 'cancelled', 'refused', 'signing', 'submitted', 'confirmed', 'failed', 'unknown'));
+
+-- Agent runs and every tool call they made: names, a digest of validated arguments, a short public
+-- summary and timing. Never prompts' secrets, keys or session tokens.
+CREATE TABLE IF NOT EXISTS agent_runs (
+  id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  env         text NOT NULL,
+  owner       text NOT NULL,
+  run_key     text NOT NULL,
+  model       text NOT NULL,
+  status      text NOT NULL DEFAULT 'running',
+  error       text,
+  ms          int,
+  created_at  timestamptz NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS tool_events (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  run_id      uuid NOT NULL REFERENCES agent_runs (id),
+  tool        text NOT NULL,
+  args_digest text NOT NULL,
+  ok          boolean NOT NULL,
+  summary     text,
+  ms          int NOT NULL,
+  at          timestamptz NOT NULL DEFAULT now()
+);
