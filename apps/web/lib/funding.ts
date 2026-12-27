@@ -7,9 +7,8 @@ import type { Router } from "../../../packages/credit/src/service";
 import { chains } from "./bridge";
 import { creditEnv } from "./credit";
 import { adapter } from "./server";
-
-const XOXNO = "https://api.xoxno.com/stellar-lending/v1/assets?usage=borrow";
-const XOXNO_USDC = "CCW67TSZV3SSS2HXMBQ5JFGCKJNXKZM7UQUWUZPUTHXSTZLEO7SJMI75";
+import { debtGate, xoxno } from "./xoxno";
+import { SPOKE, fmt7, fmtWad } from "../../../packages/lending/src/xoxno";
 const usd6 = (raw: bigint) => formatUnits(raw, 6);
 const now = () => new Date().toISOString();
 
@@ -41,31 +40,32 @@ export function fundingRouter(o: { owner: string; base: Address; solana?: string
         };
       })().catch((e) => failed("wallet", "Deposit from your Stellar wallet", "WALLET", `Stellar ${creditEnv}`, "Stellar RPC", e)),
 
-      // 2. Native Stellar borrowing on XOXNO: no bridge. Read-only until the XOXNO adapter ships.
+      // 2. Native Stellar borrowing on XOXNO, same network as the account: no bridge. Quoted from chain state.
       (async (): Promise<FundingRoute> => {
-        const res = await fetch(XOXNO, { signal: AbortSignal.timeout(10_000), cache: "no-store" });
-        if (!res.ok) throw new Error(`XOXNO HTTP ${res.status}`);
-        const assets = (await res.json()) as { sac: string; hubId: number; borrowApy: number; priceStatus?: { stale?: boolean; valid?: boolean }; indexedLedger?: number; indexedAt?: number; spokes?: { spokeId: number; spokeName: string; borrowCapacity: { amountRaw: string }; canBorrow: boolean }[] }[];
-        const usdc = assets.find((a) => a.sac === XOXNO_USDC && a.hubId === 1);
-        if (!usdc) throw new Error("USDC on the Core hub is not listed");
-        const spoke = usdc.spokes?.find((s) => s.spokeId === 1);
-        const capacity = BigInt(spoke?.borrowCapacity.amountRaw ?? "0");
-        const amount = Number(fromRaw(net));
+        const x = xoxno();
+        const mine = (await x.accounts(o.owner)).filter((a) => a.spoke === SPOKE);
+        const acct = mine.find((a) => a.debtUsdc > 0n) ?? mine[0] ?? null;
+        const first = await x.quote(o.owner, { borrowUsdc: net, accountId: acct?.id });
+        const q = first.xlmNeeded > 0n ? await x.quote(o.owner, { borrowUsdc: net, accountId: acct?.id, supplyXlm: first.xlmNeeded }) : first;
+        const apy = q.market.indexer.borrowApy;
+        const gate = debtGate(o.owner);
         return {
-          id: "xoxno", label: "Borrow natively on Stellar (XOXNO)", settlement: "NATIVE_STELLAR", network: "Stellar mainnet",
-          netToAccount: net, gross: fromRaw(net), fees: "0", borrowApy: usdc.borrowApy, interest30d: interest30d(amount, usdc.borrowApy).toFixed(7),
-          steps: ["Supply XLM collateral to XOXNO's Core hub (Blue Chip spoke)", `Borrow ${fromRaw(net)} USDC to your Stellar wallet`, "Deposit it into the credit account", "Repay XOXNO directly on Stellar, no bridge"],
-          risks: ["Variable rate.", "XOXNO can liquidate your XLM collateral if its value falls; Equora cannot stop that.", "Rates and capacity are from XOXNO's indexer, not yet checked on chain by Equora."],
-          blockers: [
-            ...networkGap(),
-            "Borrowing on XOXNO from inside Equora is not live yet; this is a quote for comparison.",
-            ...(spoke?.canBorrow === false || capacity < net ? ["XOXNO reports too little USDC to borrow on this spoke."] : []),
-            ...(usdc.priceStatus?.stale || usdc.priceStatus?.valid === false ? ["XOXNO's price data is stale."] : []),
-            ...(usdc.indexedAt && Date.now() - usdc.indexedAt > 30 * 60_000 ? [`XOXNO's index is ${((Date.now() - usdc.indexedAt) / 3_600_000).toFixed(1)} hours old; figures may have moved.`] : []),
+          id: "xoxno", label: "Borrow natively on Stellar (XOXNO)", settlement: "NATIVE_STELLAR", network: `Stellar ${creditEnv}`,
+          netToAccount: net, gross: fromRaw(net), fees: "0", borrowApy: apy, interest30d: apy === null ? null : interest30d(Number(fromRaw(net)), apy).toFixed(7),
+          steps: [
+            ...(q.supplyXlm > 0n ? [`Supply ${fmt7(q.supplyXlm)} XLM to XOXNO Blue Chip${acct ? ` (account ${acct.id})` : " (opens a new account)"}`] : []),
+            `Borrow ${fromRaw(net)} USDC to your own Stellar wallet`, "Deposit it into the credit account, then approve the payment", "Repay XOXNO on Stellar whenever you like",
           ],
-          inApp: false, source: `XOXNO API, ledger ${usdc.indexedLedger ?? "?"}`, observedAt: usdc.indexedAt ? new Date(usdc.indexedAt).toISOString() : now(),
+          risks: [
+            "Variable rate.",
+            `XOXNO can liquidate your XLM if its price falls${q.projected.liquidationPriceWad ? ` to about $${fmtWad(q.projected.liquidationPriceWad)}` : ""}; Equora cannot stop that.`,
+            ...(q.projected.healthWad ? [`Projected health factor ${fmtWad(q.projected.healthWad, 2)} under Equora's 35% cap.`] : []),
+            ...(apy === null ? [`Rate unavailable from XOXNO's indexer (${q.market.indexer.error}).`] : []),
+          ],
+          blockers: [...(gate ? [gate] : []), ...q.blockers],
+          inApp: true, source: `Stellar RPC ledger ${q.market.ledger}, XOXNO controller; rate from XOXNO indexer`, observedAt: q.market.observedAt,
         };
-      })().catch((e) => failed("xoxno", "Borrow natively on Stellar (XOXNO)", "NATIVE_STELLAR", "Stellar mainnet", "XOXNO API", e)),
+      })().catch((e) => failed("xoxno", "Borrow natively on Stellar (XOXNO)", "NATIVE_STELLAR", `Stellar ${creditEnv}`, "XOXNO on Stellar", e)),
 
       // 3. Base Morpho, then Circle CCTP to Stellar.
       (async (): Promise<FundingRoute> => {

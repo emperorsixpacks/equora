@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { api } from "../lib/api";
+import { borrowOnXoxno } from "./xoxno-panel";
 
 type Route = {
   id: string; label: string; settlement: "WALLET" | "NATIVE_STELLAR" | "CCTP"; network: string; netToAccount: string; gross: string | null; fees: string;
@@ -15,8 +16,9 @@ const pct = (x: number | null) => (x === null ? "none" : `${(x * 100).toFixed(2)
 
 /**
  * A shortfall and every way to cover it, for the owner. Funding from the owner's wallet is done here:
- * an exact deposit they sign, then the payment is checked again and sent. Loans happen on their own
- * pages, signed by the owner; nothing here borrows.
+ * an exact deposit they sign, then the payment is checked again and sent. A XOXNO loan on the same
+ * Stellar network can be taken here too, each step signed by the owner; bridged loans happen on their
+ * own pages.
  */
 export function FundingProposal({ accountId, paymentId, initial, sign, onDone, explorer }: {
   accountId: string; paymentId: string; initial?: Proposal; sign: (xdr: string) => Promise<string>; onDone: () => void; explorer: (hash: string) => string;
@@ -36,7 +38,8 @@ export function FundingProposal({ accountId, paymentId, initial, sign, onDone, e
     try { await fn(); } catch (e) { setMsg({ text: (e as Error).message.split("\n")[0]!, failed: true }); }
     finally { setBusy(false); onDone(); }
   };
-  const fundAndPay = () => act(async () => {
+  const fundAndPay = () => act(() => fundAndPayInner());
+  const fundAndPayInner = async () => {
     const d = await api<{ xdr: string; amount: string }>(`${base}/proposals/${p!.id}/deposit-drafts`, {});
     const hash = await sign(d.xdr);
     setP(await api<Proposal>(`${base}/proposals/${p!.id}/funded`, { hash }));
@@ -45,6 +48,11 @@ export function FundingProposal({ accountId, paymentId, initial, sign, onDone, e
     setMsg(paid.status === "confirmed"
       ? { text: `Deposited ${d.amount} USDC and paid with the agent's key.`, tx: paid.txHash ?? undefined }
       : { text: `Deposited ${d.amount} USDC. Payment ${paid.status}${paid.reason ? `: ${paid.reason.toLowerCase().replaceAll("_", " ")}` : ""}.`, failed: paid.status !== "confirmed" });
+  };
+  /** XOXNO, same network: supply XLM if needed, borrow the shortfall to the wallet, then the same deposit-and-pay. */
+  const borrowAndPay = () => act(async () => {
+    await borrowOnXoxno(p!.shortfall, sign, (text) => setMsg({ text }));
+    await fundAndPayInner();
   });
   const decline = () => act(async () => { setP(await api<Proposal>(`${base}/proposals/${p!.id}/decline`, {})); setMsg({ text: "Declined. The payment request is cancelled." }); });
 
@@ -72,6 +80,7 @@ export function FundingProposal({ accountId, paymentId, initial, sign, onDone, e
             <ul className="mt-1 text-xs text-muted">{r.risks.map((s) => <li key={s}>· {s}</li>)}</ul>
             <p className="mt-1 text-[11px] text-muted">{r.network} · {r.source} · {new Date(r.observedAt).toLocaleString()}</p>
             {open && usable && r.id === "wallet" && <button className="btn btn-primary mt-2" disabled={busy} onClick={fundAndPay}>Deposit {r.gross} USDC and pay</button>}
+            {open && usable && r.id === "xoxno" && <button className="btn btn-primary mt-2" disabled={busy} onClick={borrowAndPay}>Borrow {r.gross} USDC on XOXNO and pay</button>}
             {open && usable && PAGE[r.id] && <Link className="btn mt-2 inline-block" href={PAGE[r.id]!}>Open the borrowing page</Link>}
           </details>
         );
