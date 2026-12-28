@@ -5,7 +5,7 @@ import { base } from "viem/chains";
 import { defaultRouteId, morphoMarketConfig, morphoRoute, morphoRoutes, type MorphoRoute } from "../../../packages/config/src/markets";
 import { createMorphoAdapter, pilotPolicy } from "../../../packages/lending/src/morpho";
 import type { LendingAdapter } from "../../../packages/lending/src/types";
-import { createAuth } from "./auth";
+import { authSecret, createAuth } from "./auth";
 
 setDefaultAutoSelectFamilyAttemptTimeout(2000);
 
@@ -34,7 +34,7 @@ export const routeInfo = (r: MorphoRoute) => ({
 });
 
 const globals = globalThis as { equoraAuth?: ReturnType<typeof createAuth> };
-export const auth = (globals.equoraAuth ??= createAuth());
+export const auth = (globals.equoraAuth ??= createAuth(authSecret(process.env)));
 export const SESSION_COOKIE = "equora_session";
 /** Set-Cookie value for a session token that ends at `exp` (unix seconds). */
 export const sessionCookie = (token: string, exp: number, origin: string) =>

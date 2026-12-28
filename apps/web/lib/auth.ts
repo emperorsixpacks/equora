@@ -21,40 +21,59 @@ export function verifySolanaMessage(solana: string, message: string, signature: 
   return verifySignature(null, Buffer.from(message, "utf8"), key, signature);
 }
 
-/** In memory: single server process only. Moves to Postgres with the intent tables. */
+/**
+ * Stateless, so every server instance accepts every other's tokens: challenges and sessions are
+ * HMAC-signed with one deployment secret (see `authSecret`). Each instance also remembers the nonces
+ * it has consumed, so a challenge is single-use there; a signed challenge only ever yields a session
+ * for the same two wallets that signed it, within its five minutes.
+ */
 export function createAuth(secret: Buffer = randomBytes(32), now = () => Math.floor(Date.now() / 1000)) {
-  const pending = new Map<string, Pending>();
-  const links = new Map<string, PendingLink>();
+  const spent = new Map<string, number>();
   const mac = (body: string) => createHmac("sha256", secret).update(body).digest("base64url");
   const issue = (session: Session) => {
     const body = Buffer.from(JSON.stringify(session)).toString("base64url");
     return `${body}.${mac(body)}`;
   };
+  /** A challenge carries its own state, signed under a label no session token uses. */
+  const seal = (kind: string, state: object) => {
+    const body = Buffer.from(JSON.stringify(state)).toString("base64url");
+    return `${body}.${mac(`${kind}\n${body}`)}`;
+  };
+  /** Opens a sealed challenge once; null if forged, expired or already used here. */
+  function open<T extends { exp: number }>(kind: string, nonce: string): T | null {
+    const [body, signature] = typeof nonce === "string" ? nonce.split(".") : [];
+    if (!body || !signature) return null;
+    const expected = Buffer.from(mac(`${kind}\n${body}`));
+    const got = Buffer.from(signature);
+    if (expected.length !== got.length || !timingSafeEqual(expected, got)) return null;
+    for (const [key, exp] of spent) if (exp <= now()) spent.delete(key);
+    if (spent.has(nonce)) return null;
+    const state = JSON.parse(Buffer.from(body, "base64url").toString()) as T;
+    if (state.exp <= now()) return null;
+    if (spent.size < 10_000) spent.set(nonce, state.exp);
+    return state;
+  }
 
   return {
     challenge(origin: string, base: string, stellar: string) {
       if (!isAddress(base)) throw new Error("invalid Base address");
       if (!StrKey.isValidEd25519PublicKey(stellar)) throw new Error("invalid Stellar address");
-      for (const [key, value] of pending) if (value.exp <= now()) pending.delete(key);
-      if (pending.size >= 1000) throw new Error("too many pending sign-ins, try again shortly");
-      const nonce = randomBytes(16).toString("hex");
       const exp = now() + CHALLENGE_TTL;
       const message = [
         `${origin} asks you to prove you control both wallets. This signs no transaction.`,
         `Base (chain 8453): ${getAddress(base)}`,
         `Stellar (public network): ${stellar}`,
-        `Nonce: ${nonce}`,
+        `Nonce: ${randomBytes(16).toString("hex")}`,
         `Expires: ${new Date(exp * 1000).toISOString()}`,
       ].join("\n");
-      pending.set(nonce, { message, base: getAddress(base), stellar, exp });
-      return { nonce, message };
+      const pending: Pending = { message, base: getAddress(base), stellar, exp };
+      return { nonce: seal("challenge", pending), message };
     },
 
     /** The nonce is consumed by the first attempt, successful or not. */
     async verify(nonce: string, baseSignature: Hex, stellarSignature: string): Promise<string> {
-      const entry = pending.get(nonce);
-      pending.delete(nonce);
-      if (!entry || entry.exp <= now()) throw new Error("sign-in expired, start again");
+      const entry = open<Pending>("challenge", nonce);
+      if (!entry) throw new Error("sign-in expired, start again");
       if (!(await verifyMessage({ address: entry.base, message: entry.message, signature: baseSignature })))
         throw new Error("Base signature does not match");
       // SEP-53: wallets sign the hash of a prefixed message.
@@ -67,26 +86,22 @@ export function createAuth(secret: Buffer = randomBytes(32), now = () => Math.fl
     /** Step one of linking a Solana wallet to an existing session. Bound to the session, origin and address. */
     linkChallenge(origin: string, session: Session, solana: string) {
       if (!isSolanaAddress(solana)) throw new Error("invalid Solana address");
-      for (const [key, value] of links) if (value.exp <= now()) links.delete(key);
-      if (links.size >= 1000) throw new Error("too many pending links, try again shortly");
-      const nonce = randomBytes(16).toString("hex");
       const exp = Math.min(now() + CHALLENGE_TTL, session.exp);
       const message = [
         `${origin} asks you to link this Solana wallet to your Equora sign-in. This signs no transaction.`,
         `Solana (mainnet): ${solana}`,
         `Signed in with Base ${session.base} and Stellar ${session.stellar}`,
-        `Nonce: ${nonce}`,
+        `Nonce: ${randomBytes(16).toString("hex")}`,
         `Expires: ${new Date(exp * 1000).toISOString()}`,
       ].join("\n");
-      links.set(nonce, { message, base: session.base, stellar: session.stellar, solana, origin, exp });
-      return { nonce, message };
+      const pending: PendingLink = { message, base: session.base, stellar: session.stellar, solana, origin, exp };
+      return { nonce: seal("link", pending), message };
     },
 
     /** The nonce is consumed by the first attempt. Returns a new session token that includes the Solana address. */
     linkVerify(nonce: string, signature: Uint8Array, session: Session, origin: string): string {
-      const entry = links.get(nonce);
-      links.delete(nonce);
-      if (!entry || entry.exp <= now()) throw new Error("link expired, start again");
+      const entry = open<PendingLink>("link", nonce);
+      if (!entry) throw new Error("link expired, start again");
       if (entry.base !== session.base || entry.stellar !== session.stellar || entry.origin !== origin)
         throw new Error("this link was started by another sign-in");
       if (!verifySolanaMessage(entry.solana, entry.message, signature)) throw new Error("Solana signature does not match");
@@ -108,6 +123,17 @@ export function createAuth(secret: Buffer = randomBytes(32), now = () => Math.fl
       return session.exp > now() ? session : null;
     },
   };
+}
+
+/**
+ * The key every instance signs sign-ins with. SESSION_SECRET if set, otherwise derived from
+ * SIGNER_ENCRYPTION_KEY under its own label, so the two never share a key. Without either (local
+ * dev), a random key: sign-ins then last as long as the process.
+ */
+export function authSecret(env: Record<string, string | undefined>): Buffer {
+  if (env.SESSION_SECRET) return createHash("sha256").update(env.SESSION_SECRET).digest();
+  if (env.SIGNER_ENCRYPTION_KEY) return createHmac("sha256", env.SIGNER_ENCRYPTION_KEY).update("equora session key v1").digest();
+  return randomBytes(32);
 }
 
 /** Mainnet call preparation is off unless both switches name this exact wallet. */

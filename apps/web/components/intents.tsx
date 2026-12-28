@@ -141,7 +141,9 @@ function IntentCard({ i, grants, known, busy, act, step, base, sign, explorer }:
   i: Intent; grants: GrantLite[]; known: { label: string; address: string }[]; busy: boolean; act: Act; step: Step; base: string;
   sign: (xdr: string) => Promise<string>; explorer: (hash: string) => string;
 }) {
-  const [plan, setPlan] = useState<Plan | null>(i.plan && ["quoted", "approved"].includes(i.plan.status) && Date.parse(i.plan.expiresAt) > Date.now() ? i.plan : null);
+  // The ten-minute window is for approving a quote. An approved plan stays on the card until it completes:
+  // its bridge leg alone takes about twenty minutes.
+  const [plan, setPlan] = useState<Plan | null>(i.plan && (i.plan.status === "approved" || (i.plan.status === "quoted" && Date.parse(i.plan.expiresAt) > Date.now())) ? i.plan : null);
   const phase = phaseOf(i);
   const ph = PHASE[phase] ?? PHASE.OPEN!;
   const g = grants.find((x) => x.id === i.grant);

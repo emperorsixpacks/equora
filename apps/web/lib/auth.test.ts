@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { Keypair } from "@stellar/stellar-sdk";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
-import { createAuth, solanaWriteGate, writeGate } from "./auth";
+import { authSecret, createAuth, solanaWriteGate, writeGate } from "./auth";
 
 const evm = privateKeyToAccount(generatePrivateKey());
 const stellar = Keypair.random();
@@ -40,6 +40,27 @@ describe("wallet ownership", () => {
     expect(createAuth().session(token)).toBeNull();
     time += 3601;
     expect(auth.session(token)).toBeNull();
+  });
+});
+
+describe("across server instances", () => {
+  it("accepts a challenge and a session from another instance with the same key, and nothing forged", async () => {
+    const key = authSecret({ SIGNER_ENCRYPTION_KEY: "k".repeat(64) });
+    const a = createAuth(key), b = createAuth(key);
+    const args = await signed(a);
+    const token = await b.verify(...args);
+    expect(a.session(token)).toMatchObject({ base: evm.address, stellar: stellar.publicKey() });
+    await expect(b.verify(...args)).rejects.toThrow(/expired/);
+    const [nonce, ...sigs] = await signed(a);
+    await expect(b.verify(`${nonce.split(".")[0]}.${"A".repeat(43)}`, ...sigs)).rejects.toThrow(/expired/);
+    expect(createAuth(authSecret({ SIGNER_ENCRYPTION_KEY: "j".repeat(64) })).session(token)).toBeNull();
+  });
+  it("derives one stable key per deployment, never the signer key itself", () => {
+    const env = { SIGNER_ENCRYPTION_KEY: "k".repeat(64) };
+    expect(authSecret(env).equals(authSecret(env))).toBe(true);
+    expect(authSecret(env).toString("hex")).not.toContain(env.SIGNER_ENCRYPTION_KEY.slice(0, 16));
+    expect(authSecret({ ...env, SESSION_SECRET: "s" }).equals(authSecret(env))).toBe(false);
+    expect(authSecret({}).equals(authSecret({}))).toBe(false);
   });
 });
 
