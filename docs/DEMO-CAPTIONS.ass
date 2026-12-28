@@ -1,0 +1,216 @@
+[Script Info]
+; Equora demo: burned-in captions for the final 91.6 s cut, Hope's words timed to the word.
+; The closing line is left out: the end card shows it.
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+WrapStyle: 2
+ScaledBorderAndShadow: yes
+
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Word,Archivo Expanded Black,54,&H00FFFFFF,&H00FFFFFF,&H0030100E,&H0030100E,0,0,0,0,100,100,1,0,3,16,0,2,120,120,46,1
+
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+Dialogue: 0,0:00:00.58,0:00:01.22,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Okay,{\c&H00FFFFFF&}
+Dialogue: 0,0:00:01.22,0:00:01.78,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}so{\c&H00FFFFFF&} I've got
+Dialogue: 0,0:00:01.78,0:00:01.94,Word,,0,0,0,,so {\c&H0024DAFD&}I've{\c&H00FFFFFF&} got
+Dialogue: 0,0:00:01.94,0:00:02.10,Word,,0,0,0,,so I've {\c&H0024DAFD&}got{\c&H00FFFFFF&}
+Dialogue: 0,0:00:02.10,0:00:02.34,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}a{\c&H00FFFFFF&} five dollar bill due…
+Dialogue: 0,0:00:02.34,0:00:02.58,Word,,0,0,0,,a {\c&H0024DAFD&}five{\c&H00FFFFFF&} dollar bill due…
+Dialogue: 0,0:00:02.58,0:00:02.98,Word,,0,0,0,,a five {\c&H0024DAFD&}dollar{\c&H00FFFFFF&} bill due…
+Dialogue: 0,0:00:02.98,0:00:03.30,Word,,0,0,0,,a five dollar {\c&H0024DAFD&}bill{\c&H00FFFFFF&} due…
+Dialogue: 0,0:00:03.30,0:00:04.10,Word,,0,0,0,,a five dollar bill {\c&H0024DAFD&}due…{\c&H00FFFFFF&}
+Dialogue: 0,0:00:04.10,0:00:04.58,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}and{\c&H00FFFFFF&} only two
+Dialogue: 0,0:00:04.58,0:00:04.98,Word,,0,0,0,,and {\c&H0024DAFD&}only{\c&H00FFFFFF&} two
+Dialogue: 0,0:00:04.98,0:00:05.22,Word,,0,0,0,,and only {\c&H0024DAFD&}two{\c&H00FFFFFF&}
+Dialogue: 0,0:00:05.22,0:00:05.34,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}in{\c&H00FFFFFF&} my account.
+Dialogue: 0,0:00:05.34,0:00:05.46,Word,,0,0,0,,in {\c&H0024DAFD&}my{\c&H00FFFFFF&} account.
+Dialogue: 0,0:00:05.46,0:00:06.90,Word,,0,0,0,,in my {\c&H0024DAFD&}account.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:09.17,0:00:09.81,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Equora,{\c&H00FFFFFF&}
+Dialogue: 0,0:00:09.81,0:00:09.93,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}how{\c&H00FFFFFF&} do
+Dialogue: 0,0:00:09.93,0:00:10.17,Word,,0,0,0,,how {\c&H0024DAFD&}do{\c&H00FFFFFF&}
+Dialogue: 0,0:00:10.17,0:00:10.33,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}I{\c&H00FFFFFF&} cover this?
+Dialogue: 0,0:00:10.33,0:00:10.49,Word,,0,0,0,,I {\c&H0024DAFD&}cover{\c&H00FFFFFF&} this?
+Dialogue: 0,0:00:10.49,0:00:11.33,Word,,0,0,0,,I cover {\c&H0024DAFD&}this?{\c&H00FFFFFF&}
+Dialogue: 0,0:00:11.33,0:00:11.45,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}And{\c&H00FFFFFF&} it tells me:
+Dialogue: 0,0:00:11.45,0:00:11.57,Word,,0,0,0,,And {\c&H0024DAFD&}it{\c&H00FFFFFF&} tells me:
+Dialogue: 0,0:00:11.57,0:00:11.85,Word,,0,0,0,,And it {\c&H0024DAFD&}tells{\c&H00FFFFFF&} me:
+Dialogue: 0,0:00:11.85,0:00:12.53,Word,,0,0,0,,And it tells {\c&H0024DAFD&}me:{\c&H00FFFFFF&}
+Dialogue: 0,0:00:12.53,0:00:12.73,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}use{\c&H00FFFFFF&} the two
+Dialogue: 0,0:00:12.73,0:00:12.89,Word,,0,0,0,,use {\c&H0024DAFD&}the{\c&H00FFFFFF&} two
+Dialogue: 0,0:00:12.89,0:00:13.02,Word,,0,0,0,,use the {\c&H0024DAFD&}two{\c&H00FFFFFF&}
+Dialogue: 0,0:00:13.02,0:00:13.21,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}I've{\c&H00FFFFFF&} got,
+Dialogue: 0,0:00:13.21,0:00:13.77,Word,,0,0,0,,I've {\c&H0024DAFD&}got,{\c&H00FFFFFF&}
+Dialogue: 0,0:00:13.77,0:00:14.01,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}and{\c&H00FFFFFF&} here's
+Dialogue: 0,0:00:14.01,0:00:14.25,Word,,0,0,0,,and {\c&H0024DAFD&}here's{\c&H00FFFFFF&}
+Dialogue: 0,0:00:14.25,0:00:14.53,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}what{\c&H00FFFFFF&} borrowing
+Dialogue: 0,0:00:14.53,0:00:14.89,Word,,0,0,0,,what {\c&H0024DAFD&}borrowing{\c&H00FFFFFF&}
+Dialogue: 0,0:00:14.89,0:00:15.05,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}the{\c&H00FFFFFF&} other three
+Dialogue: 0,0:00:15.05,0:00:15.37,Word,,0,0,0,,the {\c&H0024DAFD&}other{\c&H00FFFFFF&} three
+Dialogue: 0,0:00:15.37,0:00:15.53,Word,,0,0,0,,the other {\c&H0024DAFD&}three{\c&H00FFFFFF&}
+Dialogue: 0,0:00:15.53,0:00:15.69,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}would{\c&H00FFFFFF&} cost.
+Dialogue: 0,0:00:15.69,0:00:17.00,Word,,0,0,0,,would {\c&H0024DAFD&}cost.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:19.79,0:00:20.07,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Before{\c&H00FFFFFF&} I
+Dialogue: 0,0:00:20.07,0:00:20.23,Word,,0,0,0,,Before {\c&H0024DAFD&}I{\c&H00FFFFFF&}
+Dialogue: 0,0:00:20.23,0:00:20.39,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}pick{\c&H00FFFFFF&} anything,
+Dialogue: 0,0:00:20.39,0:00:21.11,Word,,0,0,0,,pick {\c&H0024DAFD&}anything,{\c&H00FFFFFF&}
+Dialogue: 0,0:00:21.11,0:00:21.27,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}I{\c&H00FFFFFF&} can see
+Dialogue: 0,0:00:21.27,0:00:21.43,Word,,0,0,0,,I {\c&H0024DAFD&}can{\c&H00FFFFFF&} see
+Dialogue: 0,0:00:21.43,0:00:21.63,Word,,0,0,0,,I can {\c&H0024DAFD&}see{\c&H00FFFFFF&}
+Dialogue: 0,0:00:21.63,0:00:21.75,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}what{\c&H00FFFFFF&} it'll cost me.
+Dialogue: 0,0:00:21.75,0:00:21.99,Word,,0,0,0,,what {\c&H0024DAFD&}it'll{\c&H00FFFFFF&} cost me.
+Dialogue: 0,0:00:21.99,0:00:22.31,Word,,0,0,0,,what it'll {\c&H0024DAFD&}cost{\c&H00FFFFFF&} me.
+Dialogue: 0,0:00:22.31,0:00:23.06,Word,,0,0,0,,what it'll cost {\c&H0024DAFD&}me.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:23.06,0:00:23.23,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}In{\c&H00FFFFFF&} Markets,
+Dialogue: 0,0:00:23.23,0:00:23.91,Word,,0,0,0,,In {\c&H0024DAFD&}Markets,{\c&H00FFFFFF&}
+Dialogue: 0,0:00:23.91,0:00:24.02,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}I{\c&H00FFFFFF&} can compare
+Dialogue: 0,0:00:24.02,0:00:24.27,Word,,0,0,0,,I {\c&H0024DAFD&}can{\c&H00FFFFFF&} compare
+Dialogue: 0,0:00:24.27,0:00:24.63,Word,,0,0,0,,I can {\c&H0024DAFD&}compare{\c&H00FFFFFF&}
+Dialogue: 0,0:00:24.63,0:00:25.27,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}borrowing{\c&H00FFFFFF&} rates…
+Dialogue: 0,0:00:25.27,0:00:25.75,Word,,0,0,0,,borrowing {\c&H0024DAFD&}rates…{\c&H00FFFFFF&}
+Dialogue: 0,0:00:25.75,0:00:25.91,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}and{\c&H00FFFFFF&} see
+Dialogue: 0,0:00:25.91,0:00:26.03,Word,,0,0,0,,and {\c&H0024DAFD&}see{\c&H00FFFFFF&}
+Dialogue: 0,0:00:26.03,0:00:26.15,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}what{\c&H00FFFFFF&} a price
+Dialogue: 0,0:00:26.15,0:00:26.39,Word,,0,0,0,,what {\c&H0024DAFD&}a{\c&H00FFFFFF&} price
+Dialogue: 0,0:00:26.39,0:00:26.67,Word,,0,0,0,,what a {\c&H0024DAFD&}price{\c&H00FFFFFF&}
+Dialogue: 0,0:00:26.67,0:00:26.91,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}drop{\c&H00FFFFFF&} would actually do.
+Dialogue: 0,0:00:26.91,0:00:27.11,Word,,0,0,0,,drop {\c&H0024DAFD&}would{\c&H00FFFFFF&} actually do.
+Dialogue: 0,0:00:27.11,0:00:27.59,Word,,0,0,0,,drop would {\c&H0024DAFD&}actually{\c&H00FFFFFF&} do.
+Dialogue: 0,0:00:27.59,0:00:28.50,Word,,0,0,0,,drop would actually {\c&H0024DAFD&}do.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:31.21,0:00:31.69,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Alright,{\c&H00FFFFFF&}
+Dialogue: 0,0:00:31.69,0:00:31.97,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}this{\c&H00FFFFFF&} plan works
+Dialogue: 0,0:00:31.97,0:00:32.21,Word,,0,0,0,,this {\c&H0024DAFD&}plan{\c&H00FFFFFF&} works
+Dialogue: 0,0:00:32.21,0:00:32.37,Word,,0,0,0,,this plan {\c&H0024DAFD&}works{\c&H00FFFFFF&}
+Dialogue: 0,0:00:32.37,0:00:32.49,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}for{\c&H00FFFFFF&} me,
+Dialogue: 0,0:00:32.49,0:00:33.02,Word,,0,0,0,,for {\c&H0024DAFD&}me,{\c&H00FFFFFF&}
+Dialogue: 0,0:00:33.02,0:00:33.29,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}so{\c&H00FFFFFF&} I approve
+Dialogue: 0,0:00:33.29,0:00:33.50,Word,,0,0,0,,so {\c&H0024DAFD&}I{\c&H00FFFFFF&} approve
+Dialogue: 0,0:00:33.50,0:00:33.65,Word,,0,0,0,,so I {\c&H0024DAFD&}approve{\c&H00FFFFFF&}
+Dialogue: 0,0:00:33.65,0:00:33.77,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}it{\c&H00FFFFFF&} myself.
+Dialogue: 0,0:00:33.77,0:00:34.95,Word,,0,0,0,,it {\c&H0024DAFD&}myself.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:35.20,0:00:35.31,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}The{\c&H00FFFFFF&} two from
+Dialogue: 0,0:00:35.31,0:00:35.55,Word,,0,0,0,,The {\c&H0024DAFD&}two{\c&H00FFFFFF&} from
+Dialogue: 0,0:00:35.55,0:00:35.71,Word,,0,0,0,,The two {\c&H0024DAFD&}from{\c&H00FFFFFF&}
+Dialogue: 0,0:00:35.71,0:00:35.99,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}my{\c&H00FFFFFF&} account get set
+Dialogue: 0,0:00:35.99,0:00:36.31,Word,,0,0,0,,my {\c&H0024DAFD&}account{\c&H00FFFFFF&} get set
+Dialogue: 0,0:00:36.31,0:00:36.51,Word,,0,0,0,,my account {\c&H0024DAFD&}get{\c&H00FFFFFF&} set
+Dialogue: 0,0:00:36.51,0:00:36.79,Word,,0,0,0,,my account get {\c&H0024DAFD&}set{\c&H00FFFFFF&}
+Dialogue: 0,0:00:36.79,0:00:37.03,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}aside{\c&H00FFFFFF&} for this bill.
+Dialogue: 0,0:00:37.03,0:00:37.15,Word,,0,0,0,,aside {\c&H0024DAFD&}for{\c&H00FFFFFF&} this bill.
+Dialogue: 0,0:00:37.15,0:00:37.63,Word,,0,0,0,,aside for {\c&H0024DAFD&}this{\c&H00FFFFFF&} bill.
+Dialogue: 0,0:00:37.63,0:00:38.45,Word,,0,0,0,,aside for this {\c&H0024DAFD&}bill.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:38.61,0:00:38.69,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}I{\c&H00FFFFFF&} borrow
+Dialogue: 0,0:00:38.69,0:00:39.01,Word,,0,0,0,,I {\c&H0024DAFD&}borrow{\c&H00FFFFFF&}
+Dialogue: 0,0:00:39.01,0:00:39.17,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}the{\c&H00FFFFFF&} other three,
+Dialogue: 0,0:00:39.17,0:00:39.73,Word,,0,0,0,,the {\c&H0024DAFD&}other{\c&H00FFFFFF&} three,
+Dialogue: 0,0:00:39.73,0:00:40.13,Word,,0,0,0,,the other {\c&H0024DAFD&}three,{\c&H00FFFFFF&}
+Dialogue: 0,0:00:40.13,0:00:40.29,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}add{\c&H00FFFFFF&} them in…
+Dialogue: 0,0:00:40.29,0:00:40.45,Word,,0,0,0,,add {\c&H0024DAFD&}them{\c&H00FFFFFF&} in…
+Dialogue: 0,0:00:40.45,0:00:41.35,Word,,0,0,0,,add them {\c&H0024DAFD&}in…{\c&H00FFFFFF&}
+Dialogue: 0,0:00:41.49,0:00:41.81,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}and{\c&H00FFFFFF&} all five
+Dialogue: 0,0:00:41.81,0:00:42.21,Word,,0,0,0,,and {\c&H0024DAFD&}all{\c&H00FFFFFF&} five
+Dialogue: 0,0:00:42.21,0:00:42.45,Word,,0,0,0,,and all {\c&H0024DAFD&}five{\c&H00FFFFFF&}
+Dialogue: 0,0:00:42.45,0:00:42.73,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}reach{\c&H00FFFFFF&} the vendor.
+Dialogue: 0,0:00:42.73,0:00:43.13,Word,,0,0,0,,reach {\c&H0024DAFD&}the{\c&H00FFFFFF&} vendor.
+Dialogue: 0,0:00:43.13,0:00:43.60,Word,,0,0,0,,reach the {\c&H0024DAFD&}vendor.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:43.60,0:00:43.77,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}There's{\c&H00FFFFFF&} the receipt.
+Dialogue: 0,0:00:43.77,0:00:44.25,Word,,0,0,0,,There's {\c&H0024DAFD&}the{\c&H00FFFFFF&} receipt.
+Dialogue: 0,0:00:44.25,0:00:45.15,Word,,0,0,0,,There's the {\c&H0024DAFD&}receipt.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:48.27,0:00:48.59,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Now,{\c&H00FFFFFF&}
+Dialogue: 0,0:00:48.59,0:00:48.75,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}for{\c&H00FFFFFF&} the next bill,
+Dialogue: 0,0:00:48.75,0:00:48.91,Word,,0,0,0,,for {\c&H0024DAFD&}the{\c&H00FFFFFF&} next bill,
+Dialogue: 0,0:00:48.91,0:00:49.23,Word,,0,0,0,,for the {\c&H0024DAFD&}next{\c&H00FFFFFF&} bill,
+Dialogue: 0,0:00:49.23,0:00:49.63,Word,,0,0,0,,for the next {\c&H0024DAFD&}bill,{\c&H00FFFFFF&}
+Dialogue: 0,0:00:49.63,0:00:49.95,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}I've{\c&H00FFFFFF&} already got money
+Dialogue: 0,0:00:49.95,0:00:50.19,Word,,0,0,0,,I've {\c&H0024DAFD&}already{\c&H00FFFFFF&} got money
+Dialogue: 0,0:00:50.19,0:00:50.35,Word,,0,0,0,,I've already {\c&H0024DAFD&}got{\c&H00FFFFFF&} money
+Dialogue: 0,0:00:50.35,0:00:50.71,Word,,0,0,0,,I've already got {\c&H0024DAFD&}money{\c&H00FFFFFF&}
+Dialogue: 0,0:00:50.71,0:00:50.99,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}sitting{\c&H00FFFFFF&} in another wallet.
+Dialogue: 0,0:00:50.99,0:00:51.07,Word,,0,0,0,,sitting {\c&H0024DAFD&}in{\c&H00FFFFFF&} another wallet.
+Dialogue: 0,0:00:51.07,0:00:51.75,Word,,0,0,0,,sitting in {\c&H0024DAFD&}another{\c&H00FFFFFF&} wallet.
+Dialogue: 0,0:00:51.75,0:00:52.57,Word,,0,0,0,,sitting in another {\c&H0024DAFD&}wallet.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:52.57,0:00:52.68,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}I{\c&H00FFFFFF&} send it right
+Dialogue: 0,0:00:52.68,0:00:52.85,Word,,0,0,0,,I {\c&H0024DAFD&}send{\c&H00FFFFFF&} it right
+Dialogue: 0,0:00:52.85,0:00:53.05,Word,,0,0,0,,I send {\c&H0024DAFD&}it{\c&H00FFFFFF&} right
+Dialogue: 0,0:00:53.05,0:00:53.21,Word,,0,0,0,,I send it {\c&H0024DAFD&}right{\c&H00FFFFFF&}
+Dialogue: 0,0:00:53.21,0:00:53.37,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}from{\c&H00FFFFFF&} the payment screen…
+Dialogue: 0,0:00:53.37,0:00:53.61,Word,,0,0,0,,from {\c&H0024DAFD&}the{\c&H00FFFFFF&} payment screen…
+Dialogue: 0,0:00:53.61,0:00:53.85,Word,,0,0,0,,from the {\c&H0024DAFD&}payment{\c&H00FFFFFF&} screen…
+Dialogue: 0,0:00:53.85,0:00:55.02,Word,,0,0,0,,from the payment {\c&H0024DAFD&}screen…{\c&H00FFFFFF&}
+Dialogue: 0,0:00:55.15,0:00:55.31,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}and{\c&H00FFFFFF&} there it is, arriving.
+Dialogue: 0,0:00:55.31,0:00:55.43,Word,,0,0,0,,and {\c&H0024DAFD&}there{\c&H00FFFFFF&} it is, arriving.
+Dialogue: 0,0:00:55.43,0:00:55.55,Word,,0,0,0,,and there {\c&H0024DAFD&}it{\c&H00FFFFFF&} is, arriving.
+Dialogue: 0,0:00:55.55,0:00:56.03,Word,,0,0,0,,and there it {\c&H0024DAFD&}is,{\c&H00FFFFFF&} arriving.
+Dialogue: 0,0:00:56.03,0:00:57.30,Word,,0,0,0,,and there it is, {\c&H0024DAFD&}arriving.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:57.51,0:00:57.67,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}That{\c&H00FFFFFF&} covers it.
+Dialogue: 0,0:00:57.67,0:00:57.99,Word,,0,0,0,,That {\c&H0024DAFD&}covers{\c&H00FFFFFF&} it.
+Dialogue: 0,0:00:57.99,0:00:58.47,Word,,0,0,0,,That covers {\c&H0024DAFD&}it.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:58.47,0:00:58.71,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}No{\c&H00FFFFFF&} loan needed.
+Dialogue: 0,0:00:58.71,0:00:59.31,Word,,0,0,0,,No {\c&H0024DAFD&}loan{\c&H00FFFFFF&} needed.
+Dialogue: 0,0:00:59.31,0:01:00.15,Word,,0,0,0,,No loan {\c&H0024DAFD&}needed.{\c&H00FFFFFF&}
+Dialogue: 0,0:01:02.85,0:01:03.57,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Meanwhile,{\c&H00FFFFFF&}
+Dialogue: 0,0:01:03.57,0:01:03.93,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Equora{\c&H00FFFFFF&} keeps an eye
+Dialogue: 0,0:01:03.93,0:01:04.21,Word,,0,0,0,,Equora {\c&H0024DAFD&}keeps{\c&H00FFFFFF&} an eye
+Dialogue: 0,0:01:04.21,0:01:04.37,Word,,0,0,0,,Equora keeps {\c&H0024DAFD&}an{\c&H00FFFFFF&} eye
+Dialogue: 0,0:01:04.37,0:01:04.53,Word,,0,0,0,,Equora keeps an {\c&H0024DAFD&}eye{\c&H00FFFFFF&}
+Dialogue: 0,0:01:04.53,0:01:04.65,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}on{\c&H00FFFFFF&} the loan.
+Dialogue: 0,0:01:04.65,0:01:04.77,Word,,0,0,0,,on {\c&H0024DAFD&}the{\c&H00FFFFFF&} loan.
+Dialogue: 0,0:01:04.77,0:01:05.41,Word,,0,0,0,,on the {\c&H0024DAFD&}loan.{\c&H00FFFFFF&}
+Dialogue: 0,0:01:05.41,0:01:05.57,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}If{\c&H00FFFFFF&} prices go stale,
+Dialogue: 0,0:01:05.57,0:01:05.97,Word,,0,0,0,,If {\c&H0024DAFD&}prices{\c&H00FFFFFF&} go stale,
+Dialogue: 0,0:01:05.97,0:01:06.21,Word,,0,0,0,,If prices {\c&H0024DAFD&}go{\c&H00FFFFFF&} stale,
+Dialogue: 0,0:01:06.21,0:01:06.80,Word,,0,0,0,,If prices go {\c&H0024DAFD&}stale,{\c&H00FFFFFF&}
+Dialogue: 0,0:01:06.80,0:01:06.93,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}it{\c&H00FFFFFF&} stops any
+Dialogue: 0,0:01:06.93,0:01:07.33,Word,,0,0,0,,it {\c&H0024DAFD&}stops{\c&H00FFFFFF&} any
+Dialogue: 0,0:01:07.33,0:01:07.57,Word,,0,0,0,,it stops {\c&H0024DAFD&}any{\c&H00FFFFFF&}
+Dialogue: 0,0:01:07.57,0:01:07.89,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}new{\c&H00FFFFFF&} borrowing.
+Dialogue: 0,0:01:07.89,0:01:08.53,Word,,0,0,0,,new {\c&H0024DAFD&}borrowing.{\c&H00FFFFFF&}
+Dialogue: 0,0:01:08.53,0:01:08.85,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}But{\c&H00FFFFFF&} I can
+Dialogue: 0,0:01:08.85,0:01:08.93,Word,,0,0,0,,But {\c&H0024DAFD&}I{\c&H00FFFFFF&} can
+Dialogue: 0,0:01:08.93,0:01:09.25,Word,,0,0,0,,But I {\c&H0024DAFD&}can{\c&H00FFFFFF&}
+Dialogue: 0,0:01:09.25,0:01:09.57,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}always{\c&H00FFFFFF&} pay back
+Dialogue: 0,0:01:09.57,0:01:09.81,Word,,0,0,0,,always {\c&H0024DAFD&}pay{\c&H00FFFFFF&} back
+Dialogue: 0,0:01:09.81,0:01:09.97,Word,,0,0,0,,always pay {\c&H0024DAFD&}back{\c&H00FFFFFF&}
+Dialogue: 0,0:01:09.97,0:01:10.21,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}what{\c&H00FFFFFF&} I owe.
+Dialogue: 0,0:01:10.21,0:01:10.29,Word,,0,0,0,,what {\c&H0024DAFD&}I{\c&H00FFFFFF&} owe.
+Dialogue: 0,0:01:10.29,0:01:11.35,Word,,0,0,0,,what I {\c&H0024DAFD&}owe.{\c&H00FFFFFF&}
+Dialogue: 0,0:01:14.14,0:01:14.23,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}For{\c&H00FFFFFF&} bills that repeat,
+Dialogue: 0,0:01:14.23,0:01:14.51,Word,,0,0,0,,For {\c&H0024DAFD&}bills{\c&H00FFFFFF&} that repeat,
+Dialogue: 0,0:01:14.51,0:01:14.91,Word,,0,0,0,,For bills {\c&H0024DAFD&}that{\c&H00FFFFFF&} repeat,
+Dialogue: 0,0:01:14.91,0:01:15.47,Word,,0,0,0,,For bills that {\c&H0024DAFD&}repeat,{\c&H00FFFFFF&}
+Dialogue: 0,0:01:15.47,0:01:15.68,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}I{\c&H00FFFFFF&} choose who
+Dialogue: 0,0:01:15.68,0:01:15.87,Word,,0,0,0,,I {\c&H0024DAFD&}choose{\c&H00FFFFFF&} who
+Dialogue: 0,0:01:15.87,0:01:16.03,Word,,0,0,0,,I choose {\c&H0024DAFD&}who{\c&H00FFFFFF&}
+Dialogue: 0,0:01:16.03,0:01:16.19,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}can{\c&H00FFFFFF&} get paid,
+Dialogue: 0,0:01:16.19,0:01:16.35,Word,,0,0,0,,can {\c&H0024DAFD&}get{\c&H00FFFFFF&} paid,
+Dialogue: 0,0:01:16.35,0:01:16.83,Word,,0,0,0,,can get {\c&H0024DAFD&}paid,{\c&H00FFFFFF&}
+Dialogue: 0,0:01:16.83,0:01:17.15,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}and{\c&H00FFFFFF&} I set
+Dialogue: 0,0:01:17.15,0:01:17.23,Word,,0,0,0,,and {\c&H0024DAFD&}I{\c&H00FFFFFF&} set
+Dialogue: 0,0:01:17.23,0:01:17.39,Word,,0,0,0,,and I {\c&H0024DAFD&}set{\c&H00FFFFFF&}
+Dialogue: 0,0:01:17.39,0:01:17.47,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}a{\c&H00FFFFFF&} limit.
+Dialogue: 0,0:01:17.47,0:01:18.16,Word,,0,0,0,,a {\c&H0024DAFD&}limit.{\c&H00FFFFFF&}
+Dialogue: 0,0:01:18.16,0:01:18.27,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}The{\c&H00FFFFFF&} amount changes
+Dialogue: 0,0:01:18.27,0:01:18.71,Word,,0,0,0,,The {\c&H0024DAFD&}amount{\c&H00FFFFFF&} changes
+Dialogue: 0,0:01:18.71,0:01:18.99,Word,,0,0,0,,The amount {\c&H0024DAFD&}changes{\c&H00FFFFFF&}
+Dialogue: 0,0:01:18.99,0:01:19.31,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}every{\c&H00FFFFFF&} month,
+Dialogue: 0,0:01:19.31,0:01:19.71,Word,,0,0,0,,every {\c&H0024DAFD&}month,{\c&H00FFFFFF&}
+Dialogue: 0,0:01:19.71,0:01:20.07,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}so{\c&H00FFFFFF&} this time,
+Dialogue: 0,0:01:20.07,0:01:20.35,Word,,0,0,0,,so {\c&H0024DAFD&}this{\c&H00FFFFFF&} time,
+Dialogue: 0,0:01:20.35,0:01:20.67,Word,,0,0,0,,so this {\c&H0024DAFD&}time,{\c&H00FFFFFF&}
+Dialogue: 0,0:01:20.67,0:01:20.94,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}I{\c&H00FFFFFF&} approve two.
+Dialogue: 0,0:01:20.94,0:01:21.15,Word,,0,0,0,,I {\c&H0024DAFD&}approve{\c&H00FFFFFF&} two.
+Dialogue: 0,0:01:21.15,0:01:21.84,Word,,0,0,0,,I approve {\c&H0024DAFD&}two.{\c&H00FFFFFF&}
+Dialogue: 0,0:01:21.84,0:01:21.95,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}When{\c&H00FFFFFF&} it's due,
+Dialogue: 0,0:01:21.95,0:01:22.19,Word,,0,0,0,,When {\c&H0024DAFD&}it's{\c&H00FFFFFF&} due,
+Dialogue: 0,0:01:22.19,0:01:22.75,Word,,0,0,0,,When it's {\c&H0024DAFD&}due,{\c&H00FFFFFF&}
+Dialogue: 0,0:01:22.75,0:01:23.11,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Equora{\c&H00FFFFFF&} pays it,
+Dialogue: 0,0:01:23.11,0:01:23.39,Word,,0,0,0,,Equora {\c&H0024DAFD&}pays{\c&H00FFFFFF&} it,
+Dialogue: 0,0:01:23.39,0:01:23.79,Word,,0,0,0,,Equora pays {\c&H0024DAFD&}it,{\c&H00FFFFFF&}
+Dialogue: 0,0:01:23.79,0:01:23.95,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}and{\c&H00FFFFFF&} I can
+Dialogue: 0,0:01:23.95,0:01:24.03,Word,,0,0,0,,and {\c&H0024DAFD&}I{\c&H00FFFFFF&} can
+Dialogue: 0,0:01:24.03,0:01:24.19,Word,,0,0,0,,and I {\c&H0024DAFD&}can{\c&H00FFFFFF&}
+Dialogue: 0,0:01:24.19,0:01:24.39,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}check{\c&H00FFFFFF&} the receipt.
+Dialogue: 0,0:01:24.39,0:01:24.83,Word,,0,0,0,,check {\c&H0024DAFD&}the{\c&H00FFFFFF&} receipt.
+Dialogue: 0,0:01:24.83,0:01:25.75,Word,,0,0,0,,check the {\c&H0024DAFD&}receipt.{\c&H00FFFFFF&}

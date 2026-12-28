@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equora video · color and visual direction</title>
+<style>
+  :root { --ink:#0e1030; --paper:#f2f2f7; --yellow:#fdda24; --mint:#a6f4cd; --base:#0052ff; --solana:#7b2fe0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 Archivo, var(--font-sans, system-ui), sans-serif; color:var(--foreground, var(--ink)); }
+  main { display:grid; gap:16px; }
+  figure, p, h2 { margin:0; }
+  figcaption { margin-top:7px; font-size:13px; }
+  figcaption span { opacity:.78; }
+  .frame { border-radius:12px; overflow:hidden; color:var(--ink); }
+  .opening { display:grid; gap:10px; align-content:space-between; aspect-ratio:16/9; min-height:230px; padding:clamp(15px, 4.7vw, 32px); background:var(--ink); color:white; }
+  .brand { display:flex; align-items:center; gap:8px; font-size:17px; font-weight:800; letter-spacing:-.04em; }
+  .brand img { width:27px; height:27px; }
+  .figure-title { font-size:clamp(30px, 8vw, 62px); line-height:.98; letter-spacing:-.062em; font-weight:850; }
+  .opening h2 span { color:var(--yellow); }
+  .bar { display:grid; grid-template-columns:2fr 3fr; gap:4px; height:8px; border-radius:4px; overflow:hidden; }
+  .bar span:first-child { background:var(--yellow); }
+  .bar span:last-child { background:#414364; }
+  .metric, .foot, .line { display:flex; align-items:center; justify-content:space-between; gap:6px; }
+  .metric { font-size:clamp(10px, 2vw, 14px); margin-top:5px; font-variant-numeric:tabular-nums; }
+  .foot { font-size:10px; color:#d4d5e2; }
+  .pair { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .sample { min-height:198px; aspect-ratio:16/9; padding:clamp(13px, 3vw, 21px); display:grid; gap:8px; align-content:center; }
+  .chat { background:var(--paper); }
+  .receipt-bg { background:var(--yellow); }
+  .small-title { font-size:clamp(17px, 3.4vw, 25px); line-height:1.05; letter-spacing:-.045em; font-weight:800; }
+  .message, .receipt { border-radius:9px; padding:8px 10px; }
+  .message { font-size:12px; }
+  .question { background:var(--ink); color:white; justify-self:end; }
+  .answer { background:white; border:1px solid #d4d5e2; }
+  .answer p + p { margin-top:2px; }
+  .receipt { background:white; font-size:12px; }
+  .status { background:var(--mint); color:var(--ink); border-radius:99px; padding:3px 7px; font-size:10px; font-weight:800; }
+  .receipt .amount { font-size:clamp(22px,4.6vw,35px); font-weight:850; letter-spacing:-.05em; }
+  .receipt small { display:block; color:#4a4d6a; }
+  .swatches { display:grid; grid-template-columns:repeat(6,1fr); gap:8px; }
+  .swatch { font-size:11px; }
+  .chip { display:block; height:23px; border-radius:5px; margin-bottom:4px; border:1px solid #d4d5e2; }
+  .swatch code { display:block; font-size:10px; opacity:.85; }
+  @media(max-width:520px) { .pair { grid-template-columns:1fr; } .sample { min-height:0; } .swatches { grid-template-columns:repeat(3,1fr); } }
+</style>
+</head>
+<body>
+<main aria-label="Equora visual direction with three sample video frames and palette">
+  <figure>
+    <div class="frame opening">
+      <div class="brand"><img src="data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCA2NCA2NCI+PHJlY3Qgd2lkdGg9IjY0IiBoZWlnaHQ9IjY0IiByeD0iMTUiIGZpbGw9IiNmZGRhMjQiLz48cGF0aCBkPSJNMTQgMTRoMzB2OEgyMnY2aDEydjhIMjJ2NmgyMnY4SDE0WiIgZmlsbD0iIzBlMTAzMCIvPjxyZWN0IHg9IjQ4IiB5PSIxMCIgd2lkdGg9IjQiIGhlaWdodD0iNDQiIHJ4PSIyIiBmaWxsPSIjMGUxMDMwIi8+PC9zdmc+Cg==" alt="">Equora</div>
+      <h2 class="figure-title">Five due.<br><span>Two available.</span></h2>
+      <div>
+        <div class="bar" aria-hidden="true"><span></span><span></span></div>
+        <div class="metric"><strong>2 available</strong><span>3 still needed</span></div>
+      </div>
+    </div>
+    <figcaption><strong>0:00 · The opening</strong> <span>Hold on the gap, then cut to the same figures in Accounts.</span></figcaption>
+  </figure>
+  <div class="pair">
+    <figure>
+      <div class="frame sample chat">
+        <h2 class="small-title">Ask Equora</h2>
+        <div class="message question">How can I cover the rest?</div>
+        <div class="message answer"><p><b>2 available now.</b></p><p>3 left to cover.</p></div>
+      </div>
+      <figcaption><strong>0:01.7 · The AI conversation</strong> <span>Cut to the real chat on a light background so the answer is easy to read.</span></figcaption>
+    </figure>
+    <figure>
+      <div class="frame sample receipt-bg">
+        <h2 class="small-title">Payment complete</h2>
+        <div class="receipt">
+          <div class="line"><strong>Vendor payment</strong><span class="status">Paid</span></div>
+          <p class="amount">5 USDC</p>
+          <small>Test funds</small>
+        </div>
+      </div>
+      <figcaption><strong>0:32 · The payoff</strong> <span>Bring in mint when the real receipt confirms the payment.</span></figcaption>
+    </figure>
+  </div>
+  <div class="swatches" aria-label="Equora brand palette">
+    <div class="swatch"><span class="chip" style="background:var(--ink)"></span><b>Deep ink</b><code>#0E1030</code></div>
+    <div class="swatch"><span class="chip" style="background:var(--paper)"></span><b>Paper</b><code>#F2F2F7</code></div>
+    <div class="swatch"><span class="chip" style="background:var(--yellow)"></span><b>Stellar yellow</b><code>#FDDA24</code></div>
+    <div class="swatch"><span class="chip" style="background:var(--mint)"></span><b>Receipt mint</b><code>#A6F4CD</code></div>
+    <div class="swatch"><span class="chip" style="background:var(--base)"></span><b>Base blue</b><code>#0052FF</code></div>
+    <div class="swatch"><span class="chip" style="background:var(--solana)"></span><b>Solana violet</b><code>#7B2FE0</code></div>
+  </div>
+</main>
+</body>
+</html>

@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Equora · Full demo timing study</title>
+<style>
+  :root { --ink:#0e1030; --paper:#f2f2f7; --yellow:#fdda24; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.4 Archivo,var(--font-sans,system-ui),sans-serif; color:var(--foreground,#1d2241); }
+  main { display:grid; gap:9px; }
+  .stage { aspect-ratio:16/9; min-height:225px; position:relative; overflow:hidden; isolation:isolate; background:var(--ink); color:#fff; border-radius:14px; }
+  .scene { position:absolute; inset:0; display:grid; align-content:center; gap:clamp(8px,2.3vw,16px); padding:8% 9% 14%; }
+  .paper { background:var(--paper); color:var(--ink); }
+  .gold { background:var(--yellow); color:var(--ink); }
+  header { position:absolute; z-index:2; inset:5% 5% auto; display:flex; justify-content:space-between; align-items:center; pointer-events:none; }
+  .brand { background:var(--ink); color:white; border-radius:6px; padding:4px 8px; font-weight:850; letter-spacing:-.03em; }
+  h1,h2,p { margin:0; }
+  h2 { font-size:clamp(25px,7vw,65px); line-height:.98; letter-spacing:-.06em; font-weight:850; }
+  .money { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px; }
+  .amount { font-size:clamp(35px,10vw,105px); line-height:.92; font-weight:850; letter-spacing:-.07em; font-variant-numeric:tabular-nums; }
+  .yellow { color:var(--yellow); }
+  .units { font-size:clamp(11px,3vw,17px); font-weight:750; }
+  .blocks { display:grid; grid-template-columns:repeat(5,1fr); gap:clamp(3px,1.3vw,10px); }
+  .blocks span { height:clamp(8px,2vw,14px); border-radius:3px; background:#494a69; transform-origin:left; }
+  .blocks i { display:block; width:100%; height:100%; border-radius:inherit; background:var(--yellow); transform-origin:left; }
+  .bubble,.plan { border:1px solid #d4d5e2; border-radius:10px; background:white; padding:clamp(7px,1.8vw,14px); }
+  .bubble { font-size:clamp(12px,2.9vw,24px); font-weight:800; letter-spacing:-.027em; }
+  .mint { color:#0b7a55; background:#a6f4cd; border-radius:6px; padding:2px 6px; }
+  .base { color:#0052ff; }
+  .violet { color:#7b2fe0; }
+  .plan { display:grid; gap:5px; max-width:480px; }
+  .line { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:clamp(11px,2.4vw,17px); }
+  .line strong { font-variant-numeric:tabular-nums; }
+  .line + .line { border-top:1px solid #e2e2ed; padding-top:5px; }
+  .cta { justify-self:start; width:max-content; padding:6px 10px; background:var(--ink); color:white; border-radius:6px; font-weight:750; font-size:clamp(11px,2vw,15px); }
+  .captions { position:absolute; z-index:3; inset:auto 4% 5%; display:flex; justify-content:center; text-align:center; pointer-events:none; }
+  .captions span[hidden] { display:none; }
+  .captions span { display:block; max-width:100%; background:#10112e; color:white; padding:4px 10px; border-radius:4px; font-weight:650; font-size:clamp(11px,2.3vw,18px); min-height:24px; }
+  .controls { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; }
+  .controls input { accent-color:var(--primary,#0e1030); min-width:0; width:100%; }
+  .controls button,.beats button { font:inherit; color:inherit; background:var(--secondary,#ececf4); border:1px solid var(--border,#d6d6e2); border-radius:7px; padding:6px 9px; cursor:pointer; }
+  .beats { display:flex; flex-wrap:wrap; gap:5px; }
+  .beats button[aria-current=true] { background:var(--primary,#0e1030); color:var(--primary-foreground,#fff); }
+  output { font-variant-numeric:tabular-nums; font-size:12px; }
+  .note { font-size:12px; }
+</style>
+</head>
+<body>
+<main aria-label="Equora full demo timing study">
+  <div class="stage">
+    <div class="scene" id="scene"></div>
+    <header><span class="brand">Equora</span></header>
+    <div class="captions"><span id="caption"></span></div>
+  </div>
+  <div class="controls">
+    <button type="button" id="play">Play</button>
+    <input id="scrub" aria-label="Demo timeline" type="range" min="0" max="88" step=".01" value="0">
+    <output id="clock" for="scrub">0:00 / 1:28</output>
+  </div>
+  <nav class="beats" aria-label="Demo chapters">
+    <button type="button" data-time="0">0:00 Opening</button>
+    <button type="button" data-time="7">0:07 Compare</button>
+    <button type="button" data-time="19">0:19 Approve &amp; pay</button>
+    <button type="button" data-time="38">0:38 Transfer</button>
+    <button type="button" data-time="51">0:51 Risk</button>
+    <button type="button" data-time="62">1:02 Schedule</button>
+    <button type="button" data-time="82">1:22 Close</button>
+  </nav>
+  <p class="note">Silent timing study. The frames stand in for actual Equora footage.</p>
+</main>
+<script>
+  const duration = 88;
+  const captions = [
+    [0.0, "Five due. Two ready."],
+    [1.7, "Equora, how do I cover it?"],
+    [3.7, "Use two. See what borrowing three costs."],
+    [7, "Before I choose, I can see the estimated cost."],
+    [11, "In Markets, I can compare borrowing rates."],
+    [15, "Then I can see what a price drop would do."],
+    [19, "This plan works for me. I approve it myself."],
+    [23, "Two from my account, set aside for this bill."],
+    [27, "I borrow three more and add them to the payment."],
+    [32, "All five reach the vendor. Here’s the receipt."],
+    [38, "For the next bill, I already have money in another wallet."],
+    [43, "I send it from the payment screen. Here it is arriving."],
+    [48, "That covers the bill. No loan needed."],
+    [51, "Equora watches the loan. If prices go stale, it stops new borrowing."],
+    [57, "I can still pay back what I owe."],
+    [62, "For recurring bills, I choose who can be paid and set a limit."],
+    [68, "The amount changes each month. This time I approve two."],
+    [74, "When it’s due, Equora pays it. I can check the receipt."],
+    [82, "Find the funds. Pay the bill. See where it went."],
+    [86, ""],
+  ];
+  const shots = [
+    { start:0, tone:"", html:'<h2>Bill due.</h2><div class="money"><span class="amount">5</span><span class="units">USDC due</span></div><div class="blocks" aria-label="Five due"><span></span><span></span><span></span><span></span><span></span></div>' },
+    { start:.65, tone:"", html:'<h2>Available now.</h2><div class="money"><span class="amount yellow">2</span><span class="units">of 5 USDC</span></div><div class="blocks" aria-label="Two available out of five due"><span><i data-fill="0"></i></span><span><i data-fill=".08"></i></span><span></span><span></span><span></span></div>' },
+    { start:1.7, tone:"paper", html:'<h2>Ask Equora.</h2><div class="bubble" data-enter="0">How do I cover it?</div>' },
+    { start:3.7, tone:"paper", html:'<h2>3 left to cover.</h2><div class="plan"><div class="line" data-enter=".05"><span>Use what I have</span><strong>2 USDC</strong></div><div class="line" data-enter=".28"><span>Loan to review</span><strong>3 USDC</strong></div></div>' },
+    { start:5.7, tone:"gold", html:'<h2>What will it cost?</h2><div class="plan" data-enter="0"><div class="line"><span>Loan to review</span><strong>3 USDC</strong></div></div><span class="cta" data-enter=".22">Compare costs →</span>' },
+    {"start": 7, "tone": "paper", "html": "<h2>See the cost.</h2><div class=\"plan\"><div class=\"line\"><span>Loan to review</span><strong class=\"\">3 USDC</strong></div><div class=\"line\"><span>Estimated cost</span><strong class=\"\">Shown in plan</strong></div></div>"},
+    {"start": 11, "tone": "paper", "html": "<h2>Compare rates.</h2><div class=\"plan\"><div class=\"line\"><span>Base</span><strong class=\"base\">Borrow rate</strong></div><div class=\"line\"><span>Solana</span><strong class=\"violet\">Borrow rate</strong></div></div>"},
+    {"start": 15, "tone": "paper", "html": "<h2>What if prices fall?</h2><div class=\"plan\"><div class=\"line\"><span>Try a lower price</span><strong class=\"\">←</strong></div><div class=\"line\"><span>See the effect on the loan</span><strong class=\"\"></strong></div></div>"},
+    {"start": 19, "tone": "gold", "html": "<h2>Approve the plan.</h2><div class=\"plan\"><div class=\"line\"><span>Vendor bill</span><strong class=\"\">5 USDC</strong></div><div class=\"line\"><span>Owner approval</span><strong class=\"\">Confirmed</strong></div></div>"},
+    {"start": 23, "tone": "", "html": "<h2>Two set aside.</h2><div class=\"blocks\" aria-hidden=\"true\"><span><i data-fill=\"0.0\"></i></span><span><i data-fill=\"0.05\"></i></span><span></span><span></span><span></span></div>"},
+    {"start": 27, "tone": "", "html": "<h2>Three more.</h2><div class=\"blocks\" aria-hidden=\"true\"><span><i data-fill=\"0.0\"></i></span><span><i data-fill=\"0.05\"></i></span><span><i data-fill=\"0.1\"></i></span><span><i data-fill=\"0.15\"></i></span><span><i data-fill=\"0.2\"></i></span></div>"},
+    {"start": 32, "tone": "paper", "html": "<h2>Paid in full.</h2><div class=\"plan\"><div class=\"line\"><span>Vendor payment</span><strong class=\"\">5 USDC</strong></div><div class=\"line\"><span>Receipt</span><strong class=\"mint\">Paid</strong></div></div>"},
+    {"start": 38, "tone": "paper", "html": "<h2>Use money you have.</h2><div class=\"plan\"><div class=\"line\"><span>Other wallet</span><strong class=\"\">2 USDC</strong></div><div class=\"line\"><span>Separate bill</span><strong class=\"\">2 USDC</strong></div></div>"},
+    {"start": 43, "tone": "paper", "html": "<h2>Send it across.</h2><div class=\"plan\"><div class=\"line\"><span>Transfer</span><strong class=\"base\">Sent</strong></div></div>"},
+    {"start": 46, "tone": "paper", "html": "<h2>It’s arrived.</h2><div class=\"plan\"><div class=\"line\"><span>Transfer</span><strong class=\"mint\">Received</strong></div></div>"},
+    {"start": 48, "tone": "paper", "html": "<h2>Bill covered.</h2><div class=\"plan\"><div class=\"line\"><span>Funds added</span><strong class=\"\">2 USDC</strong></div><div class=\"line\"><span>New loan</span><strong class=\"\">None</strong></div></div>"},
+    {"start": 51, "tone": "gold", "html": "<h2>Price hasn’t updated.</h2><div class=\"plan\"><div class=\"line\"><span>New borrowing</span><strong class=\"\">Blocked</strong></div></div>"},
+    {"start": 57, "tone": "paper", "html": "<h2>Repayment stays open.</h2><div class=\"plan\"><div class=\"line\"><span>Loan repayment</span><strong class=\"\">Available</strong></div></div>"},
+    {"start": 60, "tone": "paper", "html": "<h2>Loan repaid.</h2><div class=\"plan\"><div class=\"line\"><span>Remaining balance</span><strong class=\"\">0 USDC</strong></div></div>"},
+    {"start": 62, "tone": "paper", "html": "<h2>Set a payment limit.</h2><div class=\"plan\"><div class=\"line\"><span>Approved vendor</span><strong class=\"\">Recurring bill</strong></div><div class=\"line\"><span>Spending limit</span><strong class=\"\">5 USDC</strong></div></div>"},
+    {"start": 68, "tone": "gold", "html": "<h2>Confirm this month.</h2><div class=\"plan\"><div class=\"line\"><span>Owner approved</span><strong class=\"\">2 USDC</strong></div></div>"},
+    {"start": 74, "tone": "paper", "html": "<h2>Paid on schedule.</h2><div class=\"plan\"><div class=\"line\"><span>Vendor payment</span><strong class=\"\">2 USDC</strong></div><div class=\"line\"><span>Receipt</span><strong class=\"mint\">Paid</strong></div></div>"},
+    {"start": 82, "tone": "", "html": "<h2>Equora</h2><p class=\"units\">From finding funds to seeing the receipt.</p>"},
+    {"start": 86, "tone": "", "html": "<h2>Equora</h2><p class=\"units\">equora-sepia.vercel.app</p>"},
+  ];
+  const scene = document.querySelector("#scene");
+  const caption = document.querySelector("#caption");
+  const scrub = document.querySelector("#scrub");
+  const clock = document.querySelector("#clock");
+  const play = document.querySelector("#play");
+  const buttons = [...document.querySelectorAll("[data-time]")];
+  const motion = matchMedia("(prefers-reduced-motion: reduce)");
+  let time = 0;
+  let from = 0;
+  let startedAt = 0;
+  let frame = null;
+  let lastShot;
+  let lastCaption;
+  const ease = value => 1 - (1 - Math.min(1, Math.max(0, value))) ** 3;
+  function draw(nextTime) {
+    time = Math.min(duration, Math.max(0, nextTime));
+    const shot = shots.findLast(item => item.start <= time);
+    const cue = captions.findLast(item => item[0] <= time);
+    if (shot !== lastShot) {
+      lastShot = shot;
+      scene.className = "scene " + shot.tone;
+      scene.innerHTML = shot.html;
+      const chapter = buttons.findLast(button => +button.dataset.time <= shot.start);
+      buttons.forEach(button => button.setAttribute("aria-current", String(button === chapter)));
+    }
+    const elapsed = time - shot.start;
+    scene.querySelectorAll("[data-enter],[data-fill]").forEach(element => {
+      const offset = +(element.dataset.enter ?? element.dataset.fill);
+      const amount = motion.matches ? Number(elapsed >= offset) : ease((elapsed - offset) / .22);
+      element.style.opacity = amount;
+      element.style.transform = element.dataset.fill === undefined
+        ? "translateY(" + (motion.matches ? 0 : 9 * (1 - amount)) + "px)"
+        : "scaleX(" + amount + ")";
+    });
+    if (cue !== lastCaption) {
+      lastCaption = cue;
+      caption.textContent = cue[1];
+      caption.hidden = !cue[1];
+    }
+    scrub.value = time;
+    clock.textContent = Math.floor(time / 60) + ":" + String(Math.floor(time % 60)).padStart(2, "0") + " / 1:28";
+  }
+  function stop() {
+    if (frame !== null) cancelAnimationFrame(frame);
+    frame = null;
+    play.textContent = time >= duration ? "Replay" : "Play";
+  }
+  function tick(now) {
+    draw(from + (now - startedAt) / 1000);
+    if (time >= duration) stop();
+    else frame = requestAnimationFrame(tick);
+  }
+  play.addEventListener("click", () => {
+    if (frame !== null) { stop(); return; }
+    if (time >= duration) draw(0);
+    from = time;
+    startedAt = performance.now();
+    play.textContent = "Pause";
+    frame = requestAnimationFrame(tick);
+  });
+  scrub.addEventListener("input", () => { stop(); draw(+scrub.value); });
+  buttons.forEach(button => button.addEventListener("click", () => { stop(); draw(+button.dataset.time + .25); }));
+  draw(0);
+</script>
+</body>
+</html>
