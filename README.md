@@ -30,7 +30,7 @@ You have a 5 USDC hosting invoice due and 2 USDC in your treasury. In Equora:
 
 1. **The bill becomes a liquidity intent**: a Soroban record of one payee, one exact amount and one deadline.
    The 2 USDC you have is reserved for it on chain, so nothing else can spend it.
-2. **A planner quotes how to cover the other 3**, cheapest first: free treasury cash, your own Stellar USDC,
+2. **A planner quotes how to cover the other 3**, in a fixed order with debt last: free treasury cash, your own Stellar USDC,
    your own USDC on Base or Solana bridged with Circle CCTP V2, and only then **one** secured loan (XOXNO on
    Stellar, Morpho on Base or Kamino on Solana). You see rates, interest and what a price drop would do
    before you pick.
@@ -58,7 +58,7 @@ asks you for an approval only when cash is short, and settles once you fund it. 
 | **XOXNO** | The native borrow leg: supply XLM, borrow USDC on Stellar, deposit it straight into the intent. |
 | **Circle CCTP V2** | Native USDC from Base or Solana to Stellar, as a debt-free funding step inside the intent. |
 | **SEP-53** | Wallet sign-in, plus the agent's operating policy and each bill, signed as plain text with no transaction. |
-| **Brim** | Connects Stellar wallets to sign messages and prepared transactions. |
+| **Brim** | Connects Stellar wallets to sign messages and prepared transactions. If Brim can't be reached, the app uses the Varial extension directly. |
 | **Stellar RPC events** | An indexer reads the contract's events, records steps signed outside the app as receipts and wakes the agent. |
 
 ## Explore the app
