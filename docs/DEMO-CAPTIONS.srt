@@ -15,7 +15,7 @@ a five dollar bill due…
 and only two
 
 5
-00:00:05,220 --> 00:00:06,900
+00:00:05,220 --> 00:00:06,950
 in my account.
 
 6
@@ -55,7 +55,7 @@ what borrowing
 the other three
 
 15
-00:00:15,530 --> 00:00:17,000
+00:00:15,530 --> 00:00:17,020
 would cost.
 
 16
@@ -95,7 +95,7 @@ and see
 what a price
 
 25
-00:00:26,670 --> 00:00:28,500
+00:00:26,670 --> 00:00:28,720
 drop would actually do.
 
 26
@@ -115,7 +115,7 @@ for me,
 so I approve
 
 30
-00:00:33,650 --> 00:00:34,950
+00:00:33,650 --> 00:00:35,127
 it myself.
 
 31
@@ -127,7 +127,7 @@ The two from
 my account get set
 
 33
-00:00:36,790 --> 00:00:38,450
+00:00:36,790 --> 00:00:38,480
 aside for this bill.
 
 34
@@ -139,7 +139,7 @@ I borrow
 the other three,
 
 36
-00:00:40,130 --> 00:00:41,350
+00:00:40,130 --> 00:00:41,490
 add them in…
 
 37
@@ -151,7 +151,7 @@ and all five
 reach the vendor.
 
 39
-00:00:43,597 --> 00:00:45,150
+00:00:43,597 --> 00:00:45,180
 There's the receipt.
 
 40
@@ -179,7 +179,7 @@ I send it right
 from the payment screen…
 
 46
-00:00:55,150 --> 00:00:57,300
+00:00:55,150 --> 00:00:57,320
 and there it is, arriving.
 
 47
@@ -187,7 +187,7 @@ and there it is, arriving.
 That covers it.
 
 48
-00:00:58,470 --> 00:01:00,150
+00:00:58,470 --> 00:01:00,160
 No loan needed.
 
 49
@@ -223,7 +223,7 @@ But I can
 always pay back
 
 57
-00:01:09,970 --> 00:01:11,350
+00:01:09,970 --> 00:01:11,433
 what I owe.
 
 58
@@ -275,7 +275,7 @@ Equora pays it,
 and I can
 
 70
-00:01:24,190 --> 00:01:25,750
+00:01:24,190 --> 00:01:25,760
 check the receipt.
 
 71

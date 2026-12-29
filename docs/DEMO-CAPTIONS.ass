@@ -27,7 +27,7 @@ Dialogue: 0,0:00:04.58,0:00:04.98,Word,,0,0,0,,and {\c&H0024DAFD&}only{\c&H00FFF
 Dialogue: 0,0:00:04.98,0:00:05.22,Word,,0,0,0,,and only {\c&H0024DAFD&}two{\c&H00FFFFFF&}
 Dialogue: 0,0:00:05.22,0:00:05.34,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}in{\c&H00FFFFFF&} my account.
 Dialogue: 0,0:00:05.34,0:00:05.46,Word,,0,0,0,,in {\c&H0024DAFD&}my{\c&H00FFFFFF&} account.
-Dialogue: 0,0:00:05.46,0:00:06.90,Word,,0,0,0,,in my {\c&H0024DAFD&}account.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:05.46,0:00:06.95,Word,,0,0,0,,in my {\c&H0024DAFD&}account.{\c&H00FFFFFF&}
 Dialogue: 0,0:00:09.17,0:00:09.81,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Equora,{\c&H00FFFFFF&}
 Dialogue: 0,0:00:09.81,0:00:09.93,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}how{\c&H00FFFFFF&} do
 Dialogue: 0,0:00:09.93,0:00:10.17,Word,,0,0,0,,how {\c&H0024DAFD&}do{\c&H00FFFFFF&}
@@ -51,7 +51,7 @@ Dialogue: 0,0:00:14.89,0:00:15.05,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\
 Dialogue: 0,0:00:15.05,0:00:15.37,Word,,0,0,0,,the {\c&H0024DAFD&}other{\c&H00FFFFFF&} three
 Dialogue: 0,0:00:15.37,0:00:15.53,Word,,0,0,0,,the other {\c&H0024DAFD&}three{\c&H00FFFFFF&}
 Dialogue: 0,0:00:15.53,0:00:15.69,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}would{\c&H00FFFFFF&} cost.
-Dialogue: 0,0:00:15.69,0:00:17.00,Word,,0,0,0,,would {\c&H0024DAFD&}cost.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:15.69,0:00:17.02,Word,,0,0,0,,would {\c&H0024DAFD&}cost.{\c&H00FFFFFF&}
 Dialogue: 0,0:00:19.79,0:00:20.07,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Before{\c&H00FFFFFF&} I
 Dialogue: 0,0:00:20.07,0:00:20.23,Word,,0,0,0,,Before {\c&H0024DAFD&}I{\c&H00FFFFFF&}
 Dialogue: 0,0:00:20.23,0:00:20.39,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}pick{\c&H00FFFFFF&} anything,
@@ -78,7 +78,7 @@ Dialogue: 0,0:00:26.39,0:00:26.67,Word,,0,0,0,,what a {\c&H0024DAFD&}price{\c&H0
 Dialogue: 0,0:00:26.67,0:00:26.91,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}drop{\c&H00FFFFFF&} would actually do.
 Dialogue: 0,0:00:26.91,0:00:27.11,Word,,0,0,0,,drop {\c&H0024DAFD&}would{\c&H00FFFFFF&} actually do.
 Dialogue: 0,0:00:27.11,0:00:27.59,Word,,0,0,0,,drop would {\c&H0024DAFD&}actually{\c&H00FFFFFF&} do.
-Dialogue: 0,0:00:27.59,0:00:28.50,Word,,0,0,0,,drop would actually {\c&H0024DAFD&}do.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:27.59,0:00:28.72,Word,,0,0,0,,drop would actually {\c&H0024DAFD&}do.{\c&H00FFFFFF&}
 Dialogue: 0,0:00:31.21,0:00:31.69,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Alright,{\c&H00FFFFFF&}
 Dialogue: 0,0:00:31.69,0:00:31.97,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}this{\c&H00FFFFFF&} plan works
 Dialogue: 0,0:00:31.97,0:00:32.21,Word,,0,0,0,,this {\c&H0024DAFD&}plan{\c&H00FFFFFF&} works
@@ -89,7 +89,7 @@ Dialogue: 0,0:00:33.02,0:00:33.29,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\
 Dialogue: 0,0:00:33.29,0:00:33.50,Word,,0,0,0,,so {\c&H0024DAFD&}I{\c&H00FFFFFF&} approve
 Dialogue: 0,0:00:33.50,0:00:33.65,Word,,0,0,0,,so I {\c&H0024DAFD&}approve{\c&H00FFFFFF&}
 Dialogue: 0,0:00:33.65,0:00:33.77,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}it{\c&H00FFFFFF&} myself.
-Dialogue: 0,0:00:33.77,0:00:34.95,Word,,0,0,0,,it {\c&H0024DAFD&}myself.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:33.77,0:00:35.13,Word,,0,0,0,,it {\c&H0024DAFD&}myself.{\c&H00FFFFFF&}
 Dialogue: 0,0:00:35.20,0:00:35.31,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}The{\c&H00FFFFFF&} two from
 Dialogue: 0,0:00:35.31,0:00:35.55,Word,,0,0,0,,The {\c&H0024DAFD&}two{\c&H00FFFFFF&} from
 Dialogue: 0,0:00:35.55,0:00:35.71,Word,,0,0,0,,The two {\c&H0024DAFD&}from{\c&H00FFFFFF&}
@@ -100,7 +100,7 @@ Dialogue: 0,0:00:36.51,0:00:36.79,Word,,0,0,0,,my account get {\c&H0024DAFD&}set
 Dialogue: 0,0:00:36.79,0:00:37.03,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}aside{\c&H00FFFFFF&} for this bill.
 Dialogue: 0,0:00:37.03,0:00:37.15,Word,,0,0,0,,aside {\c&H0024DAFD&}for{\c&H00FFFFFF&} this bill.
 Dialogue: 0,0:00:37.15,0:00:37.63,Word,,0,0,0,,aside for {\c&H0024DAFD&}this{\c&H00FFFFFF&} bill.
-Dialogue: 0,0:00:37.63,0:00:38.45,Word,,0,0,0,,aside for this {\c&H0024DAFD&}bill.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:37.63,0:00:38.48,Word,,0,0,0,,aside for this {\c&H0024DAFD&}bill.{\c&H00FFFFFF&}
 Dialogue: 0,0:00:38.61,0:00:38.69,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}I{\c&H00FFFFFF&} borrow
 Dialogue: 0,0:00:38.69,0:00:39.01,Word,,0,0,0,,I {\c&H0024DAFD&}borrow{\c&H00FFFFFF&}
 Dialogue: 0,0:00:39.01,0:00:39.17,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}the{\c&H00FFFFFF&} other three,
@@ -108,7 +108,7 @@ Dialogue: 0,0:00:39.17,0:00:39.73,Word,,0,0,0,,the {\c&H0024DAFD&}other{\c&H00FF
 Dialogue: 0,0:00:39.73,0:00:40.13,Word,,0,0,0,,the other {\c&H0024DAFD&}three,{\c&H00FFFFFF&}
 Dialogue: 0,0:00:40.13,0:00:40.29,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}add{\c&H00FFFFFF&} them in…
 Dialogue: 0,0:00:40.29,0:00:40.45,Word,,0,0,0,,add {\c&H0024DAFD&}them{\c&H00FFFFFF&} in…
-Dialogue: 0,0:00:40.45,0:00:41.35,Word,,0,0,0,,add them {\c&H0024DAFD&}in…{\c&H00FFFFFF&}
+Dialogue: 0,0:00:40.45,0:00:41.49,Word,,0,0,0,,add them {\c&H0024DAFD&}in…{\c&H00FFFFFF&}
 Dialogue: 0,0:00:41.49,0:00:41.81,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}and{\c&H00FFFFFF&} all five
 Dialogue: 0,0:00:41.81,0:00:42.21,Word,,0,0,0,,and {\c&H0024DAFD&}all{\c&H00FFFFFF&} five
 Dialogue: 0,0:00:42.21,0:00:42.45,Word,,0,0,0,,and all {\c&H0024DAFD&}five{\c&H00FFFFFF&}
@@ -117,7 +117,7 @@ Dialogue: 0,0:00:42.73,0:00:43.13,Word,,0,0,0,,reach {\c&H0024DAFD&}the{\c&H00FF
 Dialogue: 0,0:00:43.13,0:00:43.60,Word,,0,0,0,,reach the {\c&H0024DAFD&}vendor.{\c&H00FFFFFF&}
 Dialogue: 0,0:00:43.60,0:00:43.77,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}There's{\c&H00FFFFFF&} the receipt.
 Dialogue: 0,0:00:43.77,0:00:44.25,Word,,0,0,0,,There's {\c&H0024DAFD&}the{\c&H00FFFFFF&} receipt.
-Dialogue: 0,0:00:44.25,0:00:45.15,Word,,0,0,0,,There's the {\c&H0024DAFD&}receipt.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:44.25,0:00:45.18,Word,,0,0,0,,There's the {\c&H0024DAFD&}receipt.{\c&H00FFFFFF&}
 Dialogue: 0,0:00:48.27,0:00:48.59,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Now,{\c&H00FFFFFF&}
 Dialogue: 0,0:00:48.59,0:00:48.75,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}for{\c&H00FFFFFF&} the next bill,
 Dialogue: 0,0:00:48.75,0:00:48.91,Word,,0,0,0,,for {\c&H0024DAFD&}the{\c&H00FFFFFF&} next bill,
@@ -143,13 +143,13 @@ Dialogue: 0,0:00:55.15,0:00:55.31,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\
 Dialogue: 0,0:00:55.31,0:00:55.43,Word,,0,0,0,,and {\c&H0024DAFD&}there{\c&H00FFFFFF&} it is, arriving.
 Dialogue: 0,0:00:55.43,0:00:55.55,Word,,0,0,0,,and there {\c&H0024DAFD&}it{\c&H00FFFFFF&} is, arriving.
 Dialogue: 0,0:00:55.55,0:00:56.03,Word,,0,0,0,,and there it {\c&H0024DAFD&}is,{\c&H00FFFFFF&} arriving.
-Dialogue: 0,0:00:56.03,0:00:57.30,Word,,0,0,0,,and there it is, {\c&H0024DAFD&}arriving.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:56.03,0:00:57.32,Word,,0,0,0,,and there it is, {\c&H0024DAFD&}arriving.{\c&H00FFFFFF&}
 Dialogue: 0,0:00:57.51,0:00:57.67,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}That{\c&H00FFFFFF&} covers it.
 Dialogue: 0,0:00:57.67,0:00:57.99,Word,,0,0,0,,That {\c&H0024DAFD&}covers{\c&H00FFFFFF&} it.
 Dialogue: 0,0:00:57.99,0:00:58.47,Word,,0,0,0,,That covers {\c&H0024DAFD&}it.{\c&H00FFFFFF&}
 Dialogue: 0,0:00:58.47,0:00:58.71,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}No{\c&H00FFFFFF&} loan needed.
 Dialogue: 0,0:00:58.71,0:00:59.31,Word,,0,0,0,,No {\c&H0024DAFD&}loan{\c&H00FFFFFF&} needed.
-Dialogue: 0,0:00:59.31,0:01:00.15,Word,,0,0,0,,No loan {\c&H0024DAFD&}needed.{\c&H00FFFFFF&}
+Dialogue: 0,0:00:59.31,0:01:00.16,Word,,0,0,0,,No loan {\c&H0024DAFD&}needed.{\c&H00FFFFFF&}
 Dialogue: 0,0:01:02.85,0:01:03.57,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Meanwhile,{\c&H00FFFFFF&}
 Dialogue: 0,0:01:03.57,0:01:03.93,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}Equora{\c&H00FFFFFF&} keeps an eye
 Dialogue: 0,0:01:03.93,0:01:04.21,Word,,0,0,0,,Equora {\c&H0024DAFD&}keeps{\c&H00FFFFFF&} an eye
@@ -175,7 +175,7 @@ Dialogue: 0,0:01:09.57,0:01:09.81,Word,,0,0,0,,always {\c&H0024DAFD&}pay{\c&H00F
 Dialogue: 0,0:01:09.81,0:01:09.97,Word,,0,0,0,,always pay {\c&H0024DAFD&}back{\c&H00FFFFFF&}
 Dialogue: 0,0:01:09.97,0:01:10.21,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}what{\c&H00FFFFFF&} I owe.
 Dialogue: 0,0:01:10.21,0:01:10.29,Word,,0,0,0,,what {\c&H0024DAFD&}I{\c&H00FFFFFF&} owe.
-Dialogue: 0,0:01:10.29,0:01:11.35,Word,,0,0,0,,what I {\c&H0024DAFD&}owe.{\c&H00FFFFFF&}
+Dialogue: 0,0:01:10.29,0:01:11.43,Word,,0,0,0,,what I {\c&H0024DAFD&}owe.{\c&H00FFFFFF&}
 Dialogue: 0,0:01:14.14,0:01:14.23,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}For{\c&H00FFFFFF&} bills that repeat,
 Dialogue: 0,0:01:14.23,0:01:14.51,Word,,0,0,0,,For {\c&H0024DAFD&}bills{\c&H00FFFFFF&} that repeat,
 Dialogue: 0,0:01:14.51,0:01:14.91,Word,,0,0,0,,For bills {\c&H0024DAFD&}that{\c&H00FFFFFF&} repeat,
@@ -213,4 +213,4 @@ Dialogue: 0,0:01:23.95,0:01:24.03,Word,,0,0,0,,and {\c&H0024DAFD&}I{\c&H00FFFFFF
 Dialogue: 0,0:01:24.03,0:01:24.19,Word,,0,0,0,,and I {\c&H0024DAFD&}can{\c&H00FFFFFF&}
 Dialogue: 0,0:01:24.19,0:01:24.39,Word,,0,0,0,,{\fscx84\fscy84\t(0,120,\fscx100\fscy100)}{\c&H0024DAFD&}check{\c&H00FFFFFF&} the receipt.
 Dialogue: 0,0:01:24.39,0:01:24.83,Word,,0,0,0,,check {\c&H0024DAFD&}the{\c&H00FFFFFF&} receipt.
-Dialogue: 0,0:01:24.83,0:01:25.75,Word,,0,0,0,,check the {\c&H0024DAFD&}receipt.{\c&H00FFFFFF&}
+Dialogue: 0,0:01:24.83,0:01:25.76,Word,,0,0,0,,check the {\c&H0024DAFD&}receipt.{\c&H00FFFFFF&}
