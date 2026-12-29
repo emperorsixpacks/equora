@@ -4,41 +4,83 @@
 
 <h1 align="center">Equora</h1>
 
-<p align="center"><b>Give your agents a budget, not your keys.</b></p>
+<p align="center"><b>A bill is due on Stellar. The money is somewhere else. Equora gets it there, and pays it exactly once.</b></p>
 
 <p align="center">
-  Equora is a USDC treasury on Stellar that AI agents can spend from.<br>
-  You set the rules, a Soroban contract enforces them, and the money stays yours.<br>
-  Obligations become <b>liquidity intents</b>: cash reserved on chain, funded from any source, settled exactly once.
+  A self-custodial USDC treasury on Soroban. Each bill is reserved on chain, funded from your own cash,<br>
+  another chain or one secured loan, and settled by an agent that can't spend past the limits you sign.
 </p>
 
 <p align="center">
-  <a href="#how-it-works">How it works</a> ·
-  <a href="#architecture">Architecture</a> ·
+  <a href="https://equora-sepia.vercel.app"><b>Live app (Stellar testnet)</b></a> ·
+  <a href="docs/demo/equora-demo.mp4"><b>Demo video, 1:32</b></a> ·
   <a href="#proof-on-testnet">Proof on testnet</a> ·
-  <a href="#getting-started">Getting started</a> ·
-  <a href="#security-model">Security model</a>
+  <a href="#getting-started">Run it locally</a>
+</p>
+
+<p align="center">
+  <a href="docs/demo/equora-demo.mp4"><img src="docs/demo/poster.jpg" width="820" alt="Equora demo: a 5 USDC bill settled by the agent's key, with no owner signature"></a>
 </p>
 
 ---
 
-## Why
+## In one minute
 
-Agents are starting to pay for things on their own: APIs, compute, data, other agents. Today that means
-handing an agent a funded wallet and hoping it behaves. Off-chain spending limits are only as strong as the
-server that checks them.
+You have a 5 USDC hosting invoice due and 2 USDC in your treasury. In Equora:
 
-Equora moves the limits on chain. Each agent gets its own key and a **grant**: the vendors it may pay, a cap
-per payment, a cap per window, an optional lifetime cap and an end date. The contract checks every payment
-against the grant before any USDC moves. A misbehaving agent, or a compromised Equora server, cannot spend
-past those limits, and the owner can withdraw at any time.
+1. **The bill becomes a liquidity intent**: a Soroban record of one payee, one exact amount and one deadline.
+   The 2 USDC you have is reserved for it on chain, so nothing else can spend it.
+2. **A planner quotes how to cover the other 3**, cheapest first: free treasury cash, your own Stellar USDC,
+   your own USDC on Base or Solana bridged with Circle CCTP V2, and only then **one** secured loan (XOXNO on
+   Stellar, Morpho on Base or Kamino on Solana). You see rates, interest and what a price drop would do
+   before you pick.
+3. **You approve the plan and sign each step** in your own wallet. Equora never holds your keys.
+4. **The agent settles it.** Once the contract shows all 5 reserved, a narrow per-agent key pays exactly 5 to the
+   vendor, once. The contract checks that key's vendors, caps, windows and end date on every call.
 
-A bill that is due becomes a **liquidity intent**: an obligation held by the contract for one payee, one exact
-amount and one deadline. Cash is reserved against it until it is fully funded, and then it settles once, in full,
-with no further owner signature. When the treasury is short, a deterministic planner funds the gap from treasury
-cash, the owner's wallet, or at most one secured loan: USDC against XLM on Stellar through XOXNO, or against
-tokenized stocks on Base (Morpho) or Solana (Kamino), brought to Stellar with Circle's CCTP. A rule-based
-monitor watches every intent, account, loan and transfer, and repairs what it safely can.
+A scheduler can run this for recurring bills on its own: it opens each bill as an intent, reserves free cash,
+asks you for an approval only when cash is short, and settles once you fund it. It never borrows for you.
+
+## For judges: where to look
+
+| In | Look at |
+| --- | --- |
+| **90 seconds** | The [demo video](docs/demo/equora-demo.mp4) ([captions](docs/DEMO-CAPTIONS.srt)): ask, compare, approve, settle, bridge, risk, recurring bills. |
+| **5 minutes** | The [live app](https://equora-sepia.vercel.app) on Stellar testnet. Signing in needs a Stellar wallet with SEP-53 message signing, such as the Varial extension. The Markets page works without a wallet. |
+| **On chain** | [Proof on testnet](#proof-on-testnet): 17 end-to-end runs with explorer links, such as an [agent settling exactly 5 USDC](https://stellar.expert/explorer/testnet/tx/de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719) on its clock alone, and a [loan-funded intent repaid in full](https://stellar.expert/explorer/testnet/tx/638d34d201b237c7b6899a9372d4a8eb4ff3d5a8dc51368ff7f5394227d0d3fb). |
+| **The code** | The [Soroban contract](contracts/credit-account/src/lib.rs) (37 tests), the [funding planner](packages/credit/src/planner.ts) and the [treasury agent](packages/credit/src/agent.ts). |
+
+## Built on Stellar
+
+| Piece | How Equora uses it |
+| --- | --- |
+| **Soroban** | The treasury contract holds USDC and enforces everything that matters: grants, caps, windows, the protected floor, pause, reservations and one-shot settlement. A bypassed app still cannot overspend. |
+| **XOXNO** | The native borrow leg: supply XLM, borrow USDC on Stellar, deposit it straight into the intent. |
+| **Circle CCTP V2** | Native USDC from Base or Solana to Stellar, as a debt-free funding step inside the intent. |
+| **SEP-53** | Wallet sign-in, plus the agent's operating policy and each bill, signed as plain text with no transaction. |
+| **Brim** | Connects Stellar wallets to sign messages and prepared transactions. |
+| **Stellar RPC events** | An indexer reads the contract's events, records steps signed outside the app as receipts and wakes the agent. |
+
+## Explore the app
+
+| Where | What you can do |
+| --- | --- |
+| **Home and Markets** | Estimate USDC borrowing against tokenized stocks. Compare live collateral prices, borrow rates, available USDC and liquidation thresholds across Morpho on Base and Kamino on Solana. |
+| **Base and Solana** | Inspect collateral, debt, and liquidation risk. The Base dashboard has a price-drop simulator. The lending panels show the actions allowed for each route and wallet. |
+| **Transfers** | Send native USDC between Base and Stellar or between Solana and Stellar with Circle CCTP V2. Follow the source transaction, Circle attestation and destination receipt. The collateral and debt stay on the lending chain. |
+| **Accounts** | Create a Soroban treasury, manage funds and grants, create and fund intents, and view settlement receipts. The same workspace includes XOXNO lending on Stellar, risk and recovery, and optional scheduled bill payments. |
+
+### Wallets and Brim
+
+Equora uses [Brim](https://github.com/3rikeHQ/brim) to connect Stellar wallets and ask the selected wallet
+to sign messages and prepared transactions. Equora uses the Stellar message signature for wallet sign-in
+and treasury policy and bill authorizations, and uses transaction signatures for owner actions such as account
+creation, deposits, XOXNO lending and intent funding. Equora verifies sign-in and treasury message signatures
+on its server. Use a wallet with SEP-53 message signing for these flows, such as the Varial extension.
+Varial is also available directly when Brim is unconfigured.
+
+The Base wallet connects through Reown AppKit. Base and Stellar sign a shared sign-in challenge. A Solana
+wallet can be linked separately with its own signed challenge for Solana lending and transfers.
 
 ## How it works
 
@@ -51,7 +93,7 @@ A credit account is a Soroban contract owned by your Stellar wallet. It holds US
 | **Protected floor** | A balance agents can never touch. Payments that would dip below it are refused. |
 | **Shared window cap** | One ceiling for all agents together, per window. |
 | **Pause** | Stops every agent at once. |
-| **Owner withdraw** | Always open, even while paused, and it ignores the floor. Your money is never locked. |
+| **Owner withdraw** | Unreserved cash can be withdrawn even while the account is paused. The owner can cancel an unsettled intent to release its reservation. |
 
 ### 2. A grant for each agent
 
@@ -59,7 +101,7 @@ A credit account is a Soroban contract owned by your Stellar wallet. It holds US
 | --- | --- |
 | Named vendors | Only listed recipient addresses can be paid. |
 | Per payment | No single payment above the cap. |
-| Per window | A rolling ceiling from one minute to 31 days. |
+| Per window | A fixed-window ceiling. The owner can choose a window from one minute to 31 days. |
 | Lifetime | Optional total cap over the grant's life. |
 | End date | The grant stops working on its own. |
 | Revoke | Permanent. A revoked grant can never pay again. |
@@ -111,8 +153,9 @@ Stellar USDC, then the owner's own USDC on Base or Solana bridged with Circle CC
 Base or Solana wallet, receives it in their Stellar wallet once Circle attests, and the arrival is recorded as a
 receipt under the plan before they deposit it. Each plan is a numbered, hashed revision with every
 excluded route and its reason. The owner approves one exact revision and signs each step in their own wallet;
-the intent counts as funded only when the contract shows the full amount reserved. Equora keeps every loan at
-or below **35% of the collateral's value**, well inside each protocol's own limit.
+the intent counts as funded only when the contract shows the full amount reserved. The plan shows projected
+debt, estimated interest and relevant risks. Equora applies a **35% loan-to-value cap** when quoting and preparing
+new borrowing, alongside each protocol's own limits. Collateral values and liquidation risk can change.
 
 | Source | Collateral | Path to the account |
 | --- | --- | --- |
@@ -160,8 +203,9 @@ tools: `get_accounts`, `get_grant`, `preview_payment`, `create_payment_request`,
 `compare_funding_routes`, `get_position_risk`, `get_liquidity_intents`, `draft_liquidity_intent`,
 `quote_funding_plan` and `settle_intent`, and for the treasury agent `get_mandate`, `list_due_obligations`,
 `get_treasury_snapshot`, `list_agent_alerts`, `list_agent_approvals`, `get_agent_activity` and `queue_agent_run`
-(which only asks the agent to run on its next tick, within its signed policy). It can draft a payment or an intent, but the owner opens and funds
-every intent with their own signature. It can settle an intent only when the contract shows it fully funded,
+(which only asks the agent to run on its next tick, within its signed policy). The assistant drafts payments and
+intents for owner review. The separate scheduled agent can open intents and reserve treasury cash within its
+grant. External funding requires owner signatures. The assistant can settle an intent only when the contract shows it fully funded,
 and only through that intent's grant. It sees IDs, never addresses or keys, and at most one money action runs
 per message.
 
@@ -203,11 +247,11 @@ flowchart LR
   W2 -- owner signs --> Base
   W3 -- owner signs --> Sol
   API --> SVC --> DB
-  SVC -- "delegate_pay, settle_intent" --> CA
+  SVC -- grant-authorized actions --> CA
   KEY -.-> SVC
   AG --> SVC
   W1 -- owner signs --> XO
-  Base --> CCTP --> CA
+  Base --> CCTP --> W1
   Sol --> CCTP
   MON --> DB
   MON --> CA
@@ -215,9 +259,9 @@ flowchart LR
   BR --> CCTP
 ```
 
-The owner's wallets sign every owner action. The server only ever signs three calls, `delegate_pay`,
-`settle_intent` and `release_intent`, each with the one grant key it holds sealed at rest and checked call by
-call before signing. The contract still checks every rule.
+The owner's wallets sign owner actions. The server can use a sealed grant key for `delegate_pay`, `open_intent`,
+`reserve_cash`, `settle_intent` and `release_intent`. The service restricts what it signs, and Soroban enforces
+the grant and intent rules on chain.
 
 ### Repository layout
 
@@ -238,8 +282,8 @@ call before signing. The contract still checks every rule.
 
 ## Proof on testnet
 
-Every claim above has a live run behind it. Each script signs with throwaway testnet keys and writes a JSON
-record to [`evidence/`](evidence). Links go to Stellar Expert.
+These end-to-end runs use throwaway testnet keys and record the results in [`evidence/`](evidence).
+Transaction links open the relevant block explorer. Mainnet market observations are listed below the table.
 
 | Flow | Script | Evidence |
 | --- | --- | --- |
@@ -261,7 +305,7 @@ record to [`evidence/`](evidence). Links go to Stellar Expert.
 | CCTP round trip, Base Sepolia ⇄ Stellar | `pnpm test:bridge` | [testnet-roundtrip.json](evidence/testnet-roundtrip.json), Stellar mint [`75af…e68c`](https://stellar.expert/explorer/testnet/tx/75af39deb7ce2a47cb0276764c9b74d8935e6a74daeb42eb1039f8616fd5e68c) |
 | CCTP, Solana devnet ⇄ Stellar | `pnpm test:bridge-solana` | [solana-testnet-roundtrip.json](evidence/solana-testnet-roundtrip.json) |
 
-Mainnet market data is read only and verified: [mainnet-market.json](evidence/mainnet-market.json),
+Mainnet market observations: [mainnet-market.json](evidence/mainnet-market.json),
 [morpho-markets.json](evidence/morpho-markets.json), [kamino-routes.json](evidence/kamino-routes.json),
 [cctp.json](evidence/cctp.json).
 
@@ -287,8 +331,8 @@ pnpm worker                              # bridge worker, second terminal
 pnpm monitor                             # risk monitor, third terminal (--once for a single pass)
 ```
 
-Everything defaults to **testnet**: Stellar testnet, Base Sepolia and Solana devnet. Mainnet market data is read
-only.
+Treasury and transfer execution default to **Stellar testnet, Base Sepolia and Solana devnet**. The Markets
+page reads Base and Solana mainnet market data.
 
 ### Configuration
 
@@ -297,7 +341,8 @@ All settings live in `apps/web/.env.local`. The full list, with comments, is in 
 | Variable | Purpose |
 | --- | --- |
 | `DATABASE_URL` | Postgres for accounts, payments, transfers and findings. |
-| `CREDIT_ENV` | `testnet` (default) or `mainnet`. The Stellar wallet follows it. |
+| `CREDIT_ENV` | `testnet` (default) or `mainnet` for the credit service. Set `NEXT_PUBLIC_STELLAR_NETWORK` to `mainnet` when building the browser app for a mainnet credit service. |
+| `CREDIT_MAINNET_WASM_HASH` | Required to deploy new credit accounts on Stellar mainnet. |
 | `BRIDGE_ENV` | `testnet` (default) or `mainnet` for CCTP transfers. |
 | `SIGNER_ENCRYPTION_KEY` | 32 random bytes, base64. Seals each grant's key at rest. Server only. |
 | `AGENT_DELEGATE_PAYMENTS_ENABLED` | Lets grant keys sign agent payments. Off by default. |
@@ -312,7 +357,7 @@ All settings live in `apps/web/.env.local`. The full list, with comments, is in 
 ## Testing
 
 ```sh
-pnpm test              # unit tests: 20 files, 149 tests
+pnpm test              # unit tests: 20 files, 151 tests
 pnpm typecheck         # root and web app
 pnpm test:contract     # Soroban contract tests (cargo): 37 tests, 11 on intents, 2 on action flags, 3 on storage TTL and archival
 pnpm test:db           # store, worker, agent-alert, bill-amount and bridge-leg tests against Postgres
@@ -334,8 +379,8 @@ The live runs in [Proof on testnet](#proof-on-testnet) need throwaway keys in a 
   treasury, payee, amount, deadline, grant and request; reserved cash cannot be spent any other way.
 - **The contract is the authority.** Vendors, caps, windows, end dates, the floor and pause are checked on chain.
   The app previews every payment, but a bypassed app still cannot overspend.
-- **Money is never locked.** Owner withdraw ignores pause and the floor. Repay and withdraw on lending protocols
-  are never blocked by Equora, even when prices are stale.
+- **Owner exits.** Owners can withdraw unreserved treasury cash despite pause or the protected floor, and cancel
+  unsettled intents to free their reservations. Lending exits remain subject to protocol constraints.
 - **Wallet sign-in.** Both wallets prove ownership by signing a message (SEP-53 on Stellar, EIP-191 on Base);
   no email or password.
 - **Mainnet behind a switch.** Mainnet writes need `MAINNET_WRITE_ENABLED` *and* the pilot wallet, with small
@@ -345,8 +390,10 @@ The live runs in [Proof on testnet](#proof-on-testnet) need throwaway keys in a 
 
 What V4 asked for and what is built is tracked in [docs/V4-STATUS.md](docs/V4-STATUS.md).
 
-- **Testnet first.** Credit accounts, agent payments, XOXNO borrowing and transfers run on test networks. A small
-  mainnet pilot exists behind the switch above.
+- **Testnet treasury.** The current intent contract is installed on Stellar testnet. Creating a current mainnet
+  treasury requires a mainnet Wasm installation and the pilot gates.
+- **Mainnet lending routes.** Morpho on Base and Kamino on Solana provide mainnet market data. Eligible Morpho
+  routes have pilot-gated writes. The configured Kamino routes are read-only for new borrowing.
 - **Not audited.** Neither contract has had a third-party audit.
 - **Monitor is rule-based.** No model makes risk decisions; the assistant only explains and drafts.
 - **Fixed windows.** Window caps reset at window boundaries, so a full cap can be spent just before and again just
@@ -356,8 +403,9 @@ What V4 asked for and what is built is tracked in [docs/V4-STATUS.md](docs/V4-ST
   agent needs an account made with the current contract.
 - **The agent's clock runs in the web app.** The monitor worker only calls it. If the worker stops, no new
   agent actions happen; nothing in flight is lost, since state and leases are in Postgres.
-- **A bridge leg waits for Circle.** Standard CCTP finality on testnet took about 15-20 minutes. Solana needs a
-  linked Solana wallet; the agent itself never bridges, it only proposes the leg.
+- **A bridge leg waits for Circle.** In the in-intent proof, Base Sepolia USDC arrived on Stellar after about
+  22 minutes. Standalone CCTP transfers have testnet proofs for both networks. The in-intent Solana path needs
+  a linked wallet and has yet to be proven end to end. The scheduled agent proposes the step for the owner to sign.
 - **Variable bills are counted at their cap** in the shortfall figure until the owner signs the amount.
 - **Loans fund intents through the owner's wallet.** A loan lands in the owner's wallet and is then deposited into
   the intent, each step signed by the owner. On testnet only XOXNO can do this: Morpho and Kamino are mainnet
