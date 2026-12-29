@@ -46,7 +46,7 @@ asks you for an approval only when cash is short, and settles once you fund it. 
 | In | Look at |
 | --- | --- |
 | **90 seconds** | The [demo video](docs/demo/equora-demo.mp4) ([captions](docs/DEMO-CAPTIONS.srt)): ask, compare, approve, settle, bridge, risk, recurring bills. |
-| **5 minutes** | The [live app](https://equora-sepia.vercel.app) on Stellar testnet. Signing in needs a Stellar wallet with SEP-53 message signing, such as the Varial extension. The Markets page works without a wallet. |
+| **5 minutes** | The [live app](https://equora-sepia.vercel.app) on Stellar testnet. To sign in, install the [Varial](https://varialwallet.com) browser extension (formerly Freighter) and **switch it to Testnet**, and have a Base wallet such as MetaMask. Connect both on the Accounts page, then sign one message. The Markets page works without a wallet. |
 | **On chain** | [Proof on testnet](#proof-on-testnet): 17 end-to-end runs with explorer links, such as an [agent settling exactly 5 USDC](https://stellar.expert/explorer/testnet/tx/de4df862392519e0147741154cc391ab2a1acc010f2e5e6acbd60c0102a07719) on its clock alone, and a [loan-funded intent repaid in full](https://stellar.expert/explorer/testnet/tx/638d34d201b237c7b6899a9372d4a8eb4ff3d5a8dc51368ff7f5394227d0d3fb). |
 | **The code** | The [Soroban contract](contracts/credit-account/src/lib.rs) (37 tests), the [funding planner](packages/credit/src/planner.ts) and the [treasury agent](packages/credit/src/agent.ts). |
 
@@ -77,7 +77,7 @@ to sign messages and prepared transactions. Equora uses the Stellar message sign
 and treasury policy and bill authorizations, and uses transaction signatures for owner actions such as account
 creation, deposits, XOXNO lending and intent funding. Equora verifies sign-in and treasury message signatures
 on its server. Use a wallet with SEP-53 message signing for these flows, such as the Varial extension.
-Varial is also available directly when Brim is unconfigured.
+Varial is used directly when Brim is unconfigured or its service cannot be reached. On the testnet deployment, set the wallet to Testnet.
 
 The Base wallet connects through Reown AppKit. Base and Stellar sign a shared sign-in challenge. A Solana
 wallet can be linked separately with its own signed challenge for Solana lending and transfers.
@@ -347,7 +347,7 @@ All settings live in `apps/web/.env.local`. The full list, with comments, is in 
 | `SIGNER_ENCRYPTION_KEY` | 32 random bytes, base64. Seals each grant's key at rest. Server only. |
 | `AGENT_DELEGATE_PAYMENTS_ENABLED` | Lets grant keys sign agent payments. Off by default. |
 | `AGENT_TOOLS_ENABLED`, `GROQ_API_KEY` | The assistant and its tools. Server only. |
-| `NEXT_PUBLIC_BRIM_PROJECT_ID` | Stellar wallets through Brim. Falls back to the Varial extension when unset. |
+| `NEXT_PUBLIC_BRIM_PROJECT_ID` | Stellar wallets through Brim. Falls back to the Varial extension when unset or when Brim cannot be reached. |
 | `NEXT_PUBLIC_REOWN_PROJECT_ID` | Base wallets through Reown AppKit. |
 | `MAINNET_WRITE_ENABLED`, `PILOT_*_ADDRESS` | The mainnet pilot. Off unless enabled and the signed-in wallet is the pilot wallet. |
 | `MONITOR_INTERVAL_SECS` | Seconds between monitor passes. |
