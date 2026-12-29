@@ -15,7 +15,8 @@ const TESTNET = "stellar:testnet";
 /** The network the app's credit accounts live on. The wallet connects and signs there. */
 const APP_MAINNET = process.env.NEXT_PUBLIC_STELLAR_NETWORK === "mainnet";
 const APP_CHAIN = APP_MAINNET ? PUBNET : TESTNET;
-const APP_PASSPHRASE = APP_MAINNET ? STELLAR_MAINNET : STELLAR_TESTNET;
+export const APP_PASSPHRASE = APP_MAINNET ? STELLAR_MAINNET : STELLAR_TESTNET;
+export const APP_NETWORK_NAME = APP_MAINNET ? "mainnet" : "testnet";
 
 export const BRIM_PROJECT_ID = process.env.NEXT_PUBLIC_BRIM_PROJECT_ID ?? "";
 const BRIM_API = process.env.NEXT_PUBLIC_BRIM_API_URL || "https://api-brim.3rike.com";
@@ -45,13 +46,15 @@ export function StellarWalletProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function useBrimWallet(): StellarWallet {
-  const { client } = useBrim();
+function useBrimWallet(): StellarWallet & { failed: boolean; available: boolean } {
+  const { client, status } = useBrim();
   const modal = useConnectModal();
   const main = useActiveAccount(PUBNET);
   const test = useActiveAccount(TESTNET);
   const account = APP_MAINNET ? main : test;
   return {
+    failed: status === "error",
+    available: modal.isAvailable,
     address: account?.address ?? null,
     passphrase: account ? APP_PASSPHRASE : null,
     kit: "Brim",
@@ -120,5 +123,26 @@ function useVarialWallet(): StellarWallet {
   };
 }
 
+/**
+ * Brim when it is configured and reachable. If Brim's service cannot be loaded, the Varial extension is
+ * used directly instead, so the connect button never does nothing.
+ */
+function useBrimOrVarial(): StellarWallet {
+  const brim = useBrimWallet();
+  const varial = useVarialWallet();
+  const [fallback, setFallback] = useState(false);
+  if (fallback || (brim.failed && !brim.address)) return varial;
+  const { failed: _f, available, ...wallet } = brim;
+  return {
+    ...wallet,
+    connect: async () => {
+      if (available) return wallet.connect();
+      // Brim's picker has not loaded: connect Varial directly rather than wait.
+      await varial.connect();
+      setFallback(true);
+    },
+  };
+}
+
 /** Chosen once at build time, so the hook order never changes between renders. */
-export const useStellarWallet: () => StellarWallet = BRIM_PROJECT_ID ? useBrimWallet : useVarialWallet;
+export const useStellarWallet: () => StellarWallet = BRIM_PROJECT_ID ? useBrimOrVarial : useVarialWallet;

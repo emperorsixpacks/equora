@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { short } from "../lib/api";
 import { useSession } from "../lib/session";
-import { STELLAR_MAINNET } from "../lib/wallets";
+import { APP_NETWORK_NAME, APP_PASSPHRASE } from "../lib/stellar-wallet";
 
 function Copy({ text }: { text: string }) {
   const [done, setDone] = useState(false);
@@ -44,7 +44,7 @@ export function WalletsPanel({ onSignedIn, stacked = false }: { onSignedIn?: () 
     finally { setBusy(null); }
   };
   const wrongBase = !!s.evm && s.base.chainId !== null && s.base.chainId !== 8453;
-  const wrongStellar = !!s.stellar && !!s.stellarNet && s.stellarNet !== STELLAR_MAINNET;
+  const wrongStellar = !!s.stellar && !!s.stellarNet && s.stellarNet !== APP_PASSPHRASE;
   const both = !!s.evm && !!s.stellar;
   const otherSession = !!s.session && both && !s.verified;
 
@@ -79,8 +79,8 @@ export function WalletsPanel({ onSignedIn, stacked = false }: { onSignedIn?: () 
               <p className="text-sm text-muted">{s.stellarKit === "Brim" ? "Connected through Brim" : "Varial"}</p>
               <p className="flex items-center gap-1 font-display text-lg">{short(s.stellar)}<Copy text={s.stellar} /></p>
               {wrongStellar
-                ? <p className="mt-2 rounded-xl bg-caution/10 px-3 py-2 text-sm text-caution">Your wallet is on a test network. Switch it to Mainnet in your wallet.</p>
-                : <p className="mt-1 text-xs text-muted">Stellar mainnet</p>}
+                ? <p className="mt-2 rounded-xl bg-caution/10 px-3 py-2 text-sm text-caution">Your wallet is on another Stellar network. Switch it to {APP_NETWORK_NAME === "mainnet" ? "Mainnet" : "Testnet"} in your wallet.</p>
+                : <p className="mt-1 text-xs text-muted">Stellar {APP_NETWORK_NAME}</p>}
               <div className="mt-auto flex gap-2 pt-4">
                 <button type="button" className="btn btn-secondary min-h-9 flex-1 text-sm" disabled={busy !== null} onClick={run("stellar", s.connectStellar)}>Change</button>
                 <button type="button" className="btn min-h-9 flex-1 text-sm text-muted hover:text-danger" disabled={busy !== null} onClick={run("stellar-off", s.disconnectStellar)}>Disconnect</button>
